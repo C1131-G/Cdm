@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: the Windows desktop app and browser extension first; Android notes where it differs. Status: M0 draft, to be re-read at each milestone gate. Mitigations come from PLAN.md section 7.
+Scope: the Windows desktop app and browser extension first; Android notes where it differs. Status: M0, revised after independent review, to be re-read at each milestone gate. Mitigations come from PLAN.md section 7.
 
 ## Assets
 
@@ -34,8 +34,8 @@ Scope: the Windows desktop app and browser extension first; Android notes where 
 | T2 | Browser to native host | Malformed or oversized messages crash or exploit the host | Length limits, strict parser, fuzz targets in CI | #33 |
 | T3 | Remote server to filesystem | Server-supplied filename escapes folder or uses reserved name (`CON`, `..\`) | Filename sanitation, Windows reserved names, long-path handling, collision policy | #15 |
 | T4 | Remote server to disk | Disk fill or sparse-file abuse | Disk-space check, pause on disk full, preallocation limits | #15, #9 |
-| T5 | Remote server to user | Downloaded file is executed unknowingly | Mark-of-the-Web on finished files; no auto-run | #35, #15 |
-| T6 | Engine to helpers | Command injection via URL or title passed to yt-dlp/ffmpeg | Arguments always passed as arrays, never a shell string; URL scheme allow-list | #32, #31 |
+| T5 | Remote server to user | Downloaded file is executed unknowingly | Mark-of-the-Web (`Zone.Identifier` stream) written on completion; no auto-run | #15 (owner; acceptance added) |
+| T6 | Engine to helpers | Command injection via URL or title passed to yt-dlp/ffmpeg | Arguments always passed as arrays, never a shell string; URL scheme allow-list | #30, #31, #32 |
 | T7 | Helper supply chain | Tampered yt-dlp/ffmpeg/Deno download | Pinned hashes or signatures from official sources, verify before first run and after update | #30 |
 | T8 | Stream server | Other local processes or web pages read partial files or torrents | Bind `127.0.0.1`, random per-session token, Host header check, no CORS | #23 |
 | T9 | Logs and storage | Cookies and token URLs leak via logs, crash reports or history | Secrets never logged; redaction layer; no telemetry by default | #14, #17 |
@@ -47,10 +47,20 @@ Scope: the Windows desktop app and browser extension first; Android notes where 
 | T15 | SSRF through extension requests | A page makes the app fetch internal addresses | User confirms added downloads; extension requests carry origin; warn on private IP targets | #25, #33 |
 | T16 | Content rights and DRM | Misuse for protected content | DRM refused with clear message, no circumvention; user notice | #32, #38 |
 | T17 | Android intents | Malicious app sends crafted share or VIEW intents | Treat intent data as untrusted, same validation as the desktop add flow | #41 |
+| T18 | Engine to helpers | URL or title starting with `-` read as an option (`--exec`, `--config-locations`) | `--` separator, option allow-list, never read user yt-dlp config, URL scheme allow-list | #32 |
+| T19 | Helper integrity | Helper swapped after verification (TOCTOU), planted in a user-writable folder, DLL search-order hijack; Deno runs untrusted extractor JS | Install helpers in a per-user folder with restricted ACL, re-verify hash immediately before launch, load DLLs from the helper folder only, run Deno with minimal permissions | #30 |
+| T20 | Engine network | HTTPS to HTTP downgrade, redirect to loopback/private host or `file:`, cookie or auth header leaked on cross-origin redirect, bad TLS | Strip credentials on cross-origin redirect, refuse downgrade, scheme allow-list, warn on private targets, default certificate validation | #7, #14 |
+| T21 | Store | Token URLs, cookies and headers persisted for resume leak from the database or exports | Persist secrets encrypted with Windows DPAPI, or not at all; redact in history and exports | #17, #14 |
+| T22 | Windows paths | Junction/symlink traversal, NTFS alternate streams (`name::$DATA`), trailing dots and spaces, 8.3 names | Canonicalise and verify the final path stays inside the target folder; reject ADS and trailing dot/space | #15 |
+| T23 | Stream server | Token leaks via process list or Referer; DNS rebinding | Token per file, Host header must be `127.0.0.1:port`, short expiry, no Referer sent | #23 |
+| T24 | Extension | Page spoofs or clicks the injected button, reads extension messages | Minimal MV3 permissions, closed shadow DOM, user confirmation for every add, messages not exposed to the page | #34 |
+| T25 | Update channel | Signing key theft | Key kept offline or in CI secret store, rotation plan, revocation in manifest | #36 |
+| T26 | Android | Exported components, FileProvider and SAF grants, packaged helpers | Minimal exports, scoped URI grants, helper verification as on desktop | #41, #43, #44 |
+| T27 | Project supply chain | Malicious or vulnerable dependency | `cargo deny` and `cargo audit` in CI, pinned versions, lockfile committed | #1 |
 
 ## Out of scope
 
-Compromised OS or user account, malicious hardware, and anything requiring DRM circumvention.
+Fully compromised OS or administrator account, malicious hardware. A lower-privilege local process is in scope (T19, T23), and anything requiring DRM circumvention.
 
 ## Review
 
