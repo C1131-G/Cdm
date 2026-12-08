@@ -757,6 +757,8 @@ async fn controller(sh: Arc<Shared>) {
     // Some(tick, baseline) while we wait to see what the newest connection added.
     let mut pending: Option<(u32, f64)> = None;
     let mut strikes = 0u32;
+    let (mut fine, mut fine_wait) = (false, 0u32);
+    const FINE: usize = 12;
     let (mut settled, mut ticks, mut settled_at) = (!sh.opts.adaptive, 0u32, 0u32);
     let can_grow = sh.opts.adaptive;
     let recent = |h: &[f64], n: usize| -> f64 {
@@ -780,13 +782,47 @@ async fn controller(sh: Arc<Shared>) {
         if cap < usize::MAX {
             settled = true;
             pending = None;
+            fine = false;
         }
         // Conditions change (other downloads end, shaping relaxes): look again now and then.
         if can_grow && settled && cap == usize::MAX && ticks - settled_at >= 40 {
             settled = false;
             pending = None;
+            fine = false;
         }
-        if !settled {
+        if !settled && fine {
+            // Slow, careful phase: long windows tell a real 10% gain from noise.
+            match pending {
+                Some((at, base)) if ticks >= at => {
+                    let cur = recent(&history, FINE);
+                    let k = (target - 1).max(1) as f64;
+                    pending = None;
+                    if cur - base < 0.05 * base / k {
+                        target -= 1;
+                        settled = true;
+                        settled_at = ticks;
+                        fine = false;
+                        sh.log(format!(
+                            "throughput stopped growing at {target} connections"
+                        ));
+                    } else {
+                        fine_wait = ticks + 2;
+                    }
+                }
+                Some(_) => {}
+                None if ticks >= fine_wait && history.len() >= FINE => {
+                    if target < sh.opts.max_connections.min(cap) {
+                        pending = Some((ticks + 1 + FINE as u32, recent(&history, FINE)));
+                        target += 1;
+                    } else {
+                        settled = true;
+                        settled_at = ticks;
+                        fine = false;
+                    }
+                }
+                None => {}
+            }
+        } else if !settled {
             match pending {
                 // one tick for the new connection to start, then average four ticks
                 Some((at, base)) if ticks >= at => {
@@ -798,14 +834,12 @@ async fn controller(sh: Arc<Shared>) {
                         strikes = 1;
                         pending = Some((ticks + 4, base));
                     } else if cur - base < 0.08 * base / k {
+                        // Probably the plateau, but only a long measurement can be sure.
                         strikes = 0;
                         target -= 1;
-                        settled = true;
-                        settled_at = ticks;
                         pending = None;
-                        sh.log(format!(
-                            "throughput stopped growing at {target} connections"
-                        ));
+                        fine = true;
+                        fine_wait = ticks + 3;
                     } else if target < sh.opts.max_connections.min(cap) {
                         strikes = 0;
                         target += 1;

@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod engine;
+pub mod power;
 pub mod scheduler;
 
 pub use api::*;

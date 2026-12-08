@@ -5,7 +5,7 @@ use core_api::{AddRequest, Command, Engine, EngineConfig, EventKind};
 use core_http::checksum::Checksum;
 use core_http::downloader::{OnChanged, Options};
 use core_http::sanitize::Collision;
-use core_types::TaskState;
+use core_types::{AfterQueue, TaskState};
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -26,6 +26,7 @@ usage: cdm get <url> [options]
       --collision <p>         rename (default) | overwrite | skip | ask
       --restart-if-changed    start over if the remote file changed
       --save-interval-ms <n>  how often progress is saved (default 5000)
+      --after <action>        when done: nothing (default) | quit | sleep | shutdown
       --quiet                 no progress line
 ";
 
@@ -37,6 +38,7 @@ fn fail(msg: &str) -> ExitCode {
 struct Parsed {
     add: AddRequest,
     base: Options,
+    after: AfterQueue,
     quiet: bool,
 }
 
@@ -46,6 +48,7 @@ fn parse(args: Vec<String>) -> Result<Parsed, String> {
     let mut add = AddRequest::new("", ".");
     let mut base = Options::default();
     let mut quiet = false;
+    let mut after = AfterQueue::Nothing;
     let value = |it: &mut std::vec::IntoIter<String>, flag: &str| {
         it.next().ok_or_else(|| format!("{flag} needs a value"))
     };
@@ -92,6 +95,15 @@ fn parse(args: Vec<String>) -> Result<Parsed, String> {
             "--save-interval-ms" => {
                 base.save_interval = Duration::from_millis(num(value(&mut it, &a)?, &a)?.max(10))
             }
+            "--after" => {
+                after = match value(&mut it, &a)?.as_str() {
+                    "nothing" => AfterQueue::Nothing,
+                    "quit" => AfterQueue::Quit,
+                    "sleep" => AfterQueue::Sleep,
+                    "shutdown" => AfterQueue::Shutdown,
+                    _ => return Err("--after: nothing | quit | sleep | shutdown".into()),
+                }
+            }
             "--quiet" => quiet = true,
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with('-') => return Err(format!("unknown option {s}")),
@@ -100,7 +112,12 @@ fn parse(args: Vec<String>) -> Result<Parsed, String> {
         }
     }
     add.url = url.ok_or("missing URL")?;
-    Ok(Parsed { add, base, quiet })
+    Ok(Parsed {
+        add,
+        base,
+        after,
+        quiet,
+    })
 }
 
 fn human(n: f64) -> String {
@@ -121,7 +138,12 @@ async fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     args.remove(0);
-    let Parsed { add, base, quiet } = match parse(args) {
+    let Parsed {
+        add,
+        base,
+        after,
+        quiet,
+    } = match parse(args) {
         Ok(v) => v,
         Err(e) if e.is_empty() => {
             print!("{USAGE}");
@@ -133,12 +155,16 @@ async fn main() -> ExitCode {
     let engine = match Engine::start(EngineConfig {
         base,
         max_concurrent: 1,
+        power: std::sync::Arc::new(core_api::power::SystemPower),
         ..Default::default()
     }) {
         Ok(e) => e,
         Err(e) => return fail(&e.to_string()),
     };
     let mut events = engine.subscribe();
+    if after != AfterQueue::Nothing {
+        let _ = engine.send(Command::SetAfterQueue { action: after });
+    }
     let id = match engine.send(Command::Add(add)) {
         Ok(core_api::Reply::Added { id }) => id,
         Ok(_) => return fail("unexpected reply"),
@@ -167,6 +193,14 @@ async fn main() -> ExitCode {
                         if !quiet { eprintln!(); }
                         println!("{path}");
                         code = ExitCode::SUCCESS;
+                        if after == AfterQueue::Nothing {
+                            break;
+                        }
+                    }
+                    EventKind::QueueEmpty { action } => {
+                        eprintln!("cdm: queue finished, {action:?} requested");
+                        // give the engine's power thread time to launch the command
+                        tokio::time::sleep(Duration::from_millis(500)).await;
                         break;
                     }
                     EventKind::StateChanged { id: i, state: TaskState::Failed, error } if i == id => {

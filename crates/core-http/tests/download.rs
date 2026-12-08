@@ -79,7 +79,7 @@ fn leftovers(dir: &Path) -> Vec<String> {
 async fn hundred_megabytes_arrive_byte_identical_over_eight_connections() {
     let _serial = serial().await;
     let dir = tempfile::tempdir().unwrap();
-    let s = TestServer::start(Config::new(100 * MB)).await;
+    let s = TestServer::start(Config::new(100 * MB).throttle(10 * MB)).await;
     let mut o = opts(dir.path());
     o.connections = 8;
     o.adaptive = false;
@@ -90,7 +90,8 @@ async fn hundred_megabytes_arrive_byte_identical_over_eight_connections() {
         dir.path().canonicalize().unwrap().join("file.bin")
     );
     let peak = s.peak_connections();
-    assert!((8..=9).contains(&peak), "peak connections {peak}");
+    // the throttle keeps all 8 open together; a closing socket may briefly overlap its successor
+    assert!((8..=10).contains(&peak), "peak connections {peak}");
     assert!(
         leftovers(dir.path()).is_empty(),
         "{:?}",
@@ -700,5 +701,33 @@ async fn engine_saturates_a_throttled_line() {
         "reached {:.1} MB/s of a {} MB/s line",
         achieved / MB as f64,
         line / MB
+    );
+}
+
+#[tokio::test]
+async fn engine_grows_past_its_start_to_saturate_a_line() {
+    let _serial = serial().await;
+    // 10 connections are needed (20 / 2) but it starts with 8
+    let dir = tempfile::tempdir().unwrap();
+    let size = 120 * MB;
+    let line = 20 * MB;
+    let s = TestServer::start(Config::new(size).throttle(2 * MB).shared_throttle(line)).await;
+    let mut o = opts(dir.path());
+    o.connections = 8;
+    o.max_connections = 32;
+    let sum = completed(download(&s.url(), o).await.unwrap());
+    assert_identical(&sum.path, size);
+    let achieved = size as f64 / sum.elapsed.as_secs_f64();
+    let floor = if std::env::var("CDM_STRICT").is_ok() {
+        0.9
+    } else {
+        0.7
+    };
+    assert!(
+        achieved >= floor * line as f64,
+        "reached {:.1} MB/s of a {} MB/s line with peak {} connections",
+        achieved / MB as f64,
+        line / MB,
+        sum.peak_connections
     );
 }

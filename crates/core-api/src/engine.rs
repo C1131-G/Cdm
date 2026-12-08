@@ -4,6 +4,7 @@
 //! one lock so events are emitted in the order the changes happened.
 
 use crate::api::*;
+use crate::power::{NoPower, PowerActions};
 use crate::scheduler::{Clock, Plan, Schedule, Scheduler, SystemClock, Window};
 use core_http::downloader::{download, Error as DownloadError, Event as DlEvent, Options, Outcome};
 use core_http::limiter::{Limiter, Limits};
@@ -33,6 +34,8 @@ pub struct EngineConfig {
     pub base: Options,
     /// How often the queue is re-evaluated even if nothing happened.
     pub tick: Duration,
+    /// Performs the sleep and shutdown after-queue actions. Defaults to doing nothing.
+    pub power: Arc<dyn PowerActions>,
 }
 
 impl Default for EngineConfig {
@@ -43,6 +46,7 @@ impl Default for EngineConfig {
             clock: Arc::new(SystemClock),
             base: Options::default(),
             tick: Duration::from_millis(500),
+            power: Arc::new(NoPower),
         }
     }
 }
@@ -455,6 +459,18 @@ impl Inner {
     fn after_finish(&self, st: &mut State, id: TaskId, success: bool) {
         if let Some(action) = st.sched.finished(id, success) {
             self.emit(st, EventKind::QueueEmpty { action });
+            // `Quit` is the host's to do; sleep and shutdown are done here, after the event so
+            // front ends can show a notice first.
+            let power = self.cfg.power.clone();
+            match action {
+                AfterQueue::Sleep => {
+                    std::thread::spawn(move || power.sleep());
+                }
+                AfterQueue::Shutdown => {
+                    std::thread::spawn(move || power.shutdown());
+                }
+                AfterQueue::Quit | AfterQueue::Nothing => {}
+            }
         }
     }
 

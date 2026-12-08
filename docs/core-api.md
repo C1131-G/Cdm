@@ -54,7 +54,11 @@ tests use `FakeClock`.
   because windows follow the wall clock.
 - Changing the system clock needs no special case: `plan` looks only at the time it is given.
 - After-queue action (`quit`, `sleep`, `shutdown`) fires once, when the queue empties after at
-  least one success. The engine reports it as a `queue_empty` event; the host performs it.
+  least one success. The engine emits a `queue_empty` event, then performs `sleep` and `shutdown`
+  itself through the `PowerActions` trait (`SystemPower` uses `rundll32 powrprof.dll,SetSuspendState`
+  and `shutdown /s /t 30`, which the user can cancel with `shutdown /a`). The default is `NoPower`,
+  so tests and libraries never power anything off. `quit` is left to the host, which sees the event.
+  `cdm get --after sleep|shutdown|quit` uses this.
 
 ## Decisions
 

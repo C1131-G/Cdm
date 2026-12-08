@@ -38,6 +38,34 @@ fn tempfile_dir() -> std::path::PathBuf {
     d
 }
 
+/// Run aria2c (path in `CDM_ARIA2`, else `aria2c` on PATH) and return MB/s, if it is available.
+fn aria2(url: &str, size: u64, connections: usize) -> Option<f64> {
+    let exe = std::env::var("CDM_ARIA2").unwrap_or_else(|_| "aria2c".into());
+    let dir = tempfile_dir();
+    let t = std::time::Instant::now();
+    let ok = std::process::Command::new(exe)
+        .args([
+            "-q",
+            "--allow-overwrite=true",
+            "--file-allocation=none",
+            "--min-split-size=1M",
+        ])
+        .arg(format!("-x{connections}"))
+        .arg(format!("-s{connections}"))
+        .arg("-d")
+        .arg(&dir)
+        .arg("-o")
+        .arg("f.bin")
+        .arg(url)
+        .status()
+        .ok()?
+        .success();
+    let rate = size as f64 / t.elapsed().as_secs_f64();
+    let right_size = std::fs::metadata(dir.join("f.bin")).is_ok_and(|m| m.len() == size);
+    let _ = std::fs::remove_dir_all(&dir);
+    (ok && right_size).then_some(rate)
+}
+
 #[tokio::main]
 async fn main() {
     let size = 200 * MB;
@@ -57,6 +85,17 @@ async fn main() {
                 rate / MB as f64,
                 rate / line as f64 * 100.0
             );
+        }
+        for n in [8, 16] {
+            if let Some(rate) = aria2(&s.url(), size, n) {
+                println!(
+                    "| {} MB/s | {} MB/s | aria2 1.37 (-x{n}) | {:.1} | {:.0}% | {n} |",
+                    line / MB,
+                    per / MB,
+                    rate / MB as f64,
+                    rate / line as f64 * 100.0
+                );
+            }
         }
     }
 }

@@ -775,3 +775,77 @@ async fn failures_are_reported_not_swallowed() {
     until(&mut ev, |x| matches!(x.kind, EventKind::Completed { .. })).await;
     e.shutdown().await;
 }
+
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<&'static str>>);
+impl core_api::power::PowerActions for Recorder {
+    fn sleep(&self) {
+        self.0.lock().unwrap().push("sleep");
+    }
+    fn shutdown(&self) {
+        self.0.lock().unwrap().push("shutdown");
+    }
+}
+
+#[tokio::test]
+async fn sleep_and_shutdown_actions_are_performed_once_and_quit_is_left_to_the_host() {
+    for (action, want) in [
+        (AfterQueue::Sleep, vec!["sleep"]),
+        (AfterQueue::Shutdown, vec!["shutdown"]),
+        (AfterQueue::Quit, vec![]),
+        (AfterQueue::Nothing, vec![]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let s = TestServer::start(Config::new(MB)).await;
+        let power = Arc::new(Recorder::default());
+        let e = Engine::start(EngineConfig {
+            power: power.clone(),
+            ..cfg()
+        })
+        .unwrap();
+        e.send(Command::SetAfterQueue { action }).unwrap();
+        let mut ev = e.subscribe();
+        add(&e, &s.url(), dir.path());
+        until(&mut ev, |x| matches!(x.kind, EventKind::Completed { .. })).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(*power.0.lock().unwrap(), want, "{action:?}");
+        e.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn power_actions_wait_until_every_queued_task_is_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = TestServer::start(Config::new(2 * MB).shared_throttle(2 * MB)).await;
+    let power = Arc::new(Recorder::default());
+    let e = Engine::start(EngineConfig {
+        max_concurrent: 1,
+        power: power.clone(),
+        ..cfg()
+    })
+    .unwrap();
+    e.send(Command::SetAfterQueue {
+        action: AfterQueue::Shutdown,
+    })
+    .unwrap();
+    let mut ev = e.subscribe();
+    for n in 0..2 {
+        let sub = dir.path().join(n.to_string());
+        std::fs::create_dir(&sub).unwrap();
+        add(&e, &s.url(), &sub);
+    }
+    let mut completed = 0;
+    until(&mut ev, |x| {
+        if matches!(x.kind, EventKind::Completed { .. }) {
+            completed += 1;
+            if completed == 1 {
+                assert!(power.0.lock().unwrap().is_empty(), "one task still queued");
+            }
+        }
+        completed == 2
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(*power.0.lock().unwrap(), vec!["shutdown"]);
+    e.shutdown().await;
+}
