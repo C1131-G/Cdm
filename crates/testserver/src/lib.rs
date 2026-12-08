@@ -288,7 +288,8 @@ Connection: close
     let (start, end);
     match range
         .as_deref()
-        .filter(|_| cfg.accept_ranges && !cfg.lie_about_ranges) {
+        .filter(|_| cfg.accept_ranges && !cfg.lie_about_ranges)
+    {
         Some(r) => match parse_range(r, size) {
             Some((s, e)) => {
                 (start, end) = (s, e);
