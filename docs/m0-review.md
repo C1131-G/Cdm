@@ -27,3 +27,8 @@ Verdicts: SECURITY.md APPROVE; wireframes and threat model CHANGES REQUESTED. Ad
 ## Second review round
 
 Reviewer's remaining majors: state matrix, D12 not an interaction, threat-model mitigations only in the doc. Addressed: every screen's four states now differ or say "not applicable"; rendered right-click menu and torrent Play action (D12); Add dialog Start disabled while loading or on error; Close = quit setting. Threat-model acceptance lines were written into issues.json and the live bodies of #7, #14, #15, #17, #20, #23, #24, #25, #27, #30, #32, #34, #36.
+
+## Final verdict (independent reviewer, fresh-context agent)
+
+Wireframes: APPROVE. Threat model: APPROVE. SECURITY.md: APPROVE. No blockers or majors remain.
+Non-blocking, tracked for later milestones: acceptance lines for T26 (#41, #43, #44) and T14 (#31 fuzz target and size limits); wireframe minors (row menu in states without rows, sort and selection states, torrent add dialog, accessibility roles).
