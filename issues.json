@@ -195,7 +195,7 @@
    "area:torrent"
   ],
   "t": "[M3] core-torrent wrapper: add magnet/.torrent/URL",
-  "b": "**Tests first:** local tracker and swarm; magnet metadata fetch; .torrent add; invalid input errors.\n\n**Acceptance:** downloads a legal test torrent via core-api.\n\n**Threat-model acceptance:** Bencode parser fuzz target in CI (T13)."
+  "b": "**Tests first:** local tracker and swarm; magnet metadata fetch; .torrent add; invalid input errors.\n\n**Acceptance:** downloads a legal test torrent via core-api.\n\n**Threat-model acceptance:** Bencode parser fuzz target in CI (T13).\n\n**Spike follow-up:** Spike (docs/torrent-spike.md): reject v2-only torrents with a clear error; hybrid torrents work via v1 hash."
  },
  {
   "m": "M3 Torrents",
@@ -205,7 +205,7 @@
    "area:torrent"
   ],
   "t": "[M3] Torrent file selection, sequential mode, seeding limits",
-  "b": "**Tests first:** select subset writes only those files; sequential order; ratio and time limits stop seeding; shared speed limits.\n\n**Acceptance:** pass."
+  "b": "**Tests first:** select subset writes only those files; sequential order; ratio and time limits stop seeding; shared speed limits.\n\n**Acceptance:** pass.\n\n**Spike follow-up:** Spike: sequential is librqbit's only mode (not a defect); implement seeding ratio and time limits in core-torrent by polling stats().uploaded_bytes."
  },
  {
   "m": "M3 Torrents",
@@ -216,7 +216,7 @@
    "security"
   ],
   "t": "[M3] Network: DHT, PEX, uTP, UPnP/NAT-PMP, interface binding",
-  "b": "**Tests first:** port mapping mock; bind-to-interface refuses traffic when interface is down (VPN kill-switch behavior).\n\n**Acceptance:** documented privacy notice text for UI."
+  "b": "**Tests first:** port mapping mock; bind-to-interface refuses traffic when interface is down (VPN kill-switch behavior).\n\n**Acceptance:** documented privacy notice text for UI.\n\n**Spike follow-up:** Spike: add a local-tracker test with DHT off; use ListenerMode::TcpAndUtp and test mixed peers; verify interface binding on a VPN adapter; NAT-PMP is a gap (UPnP only)."
  },
  {
   "m": "M3 Torrents",
@@ -226,7 +226,7 @@
    "area:stream"
   ],
   "t": "[M3] core-stream: local range server for external players",
-  "b": "127.0.0.1 only, random token per session.\n\n**Tests first:** no token -> 403; wrong host header -> rejected; range requests on partial files; token rotates.\n\n**Acceptance:** external player opens a partially downloaded file.\n\n**Threat-model acceptance:** Per-file token, Host header must be 127.0.0.1:port, short expiry, no Referer (T23)."
+  "b": "127.0.0.1 only, random token per session.\n\n**Tests first:** no token -> 403; wrong host header -> rejected; range requests on partial files; token rotates.\n\n**Acceptance:** external player opens a partially downloaded file.\n\n**Threat-model acceptance:** Per-file token, Host header must be 127.0.0.1:port, short expiry, no Referer (T23).\n\n**Spike follow-up:** Spike: evaluate reusing librqbit's stream endpoint behind our token and 127.0.0.1 rules."
  },
  {
   "m": "M4 Desktop UI",
@@ -376,7 +376,7 @@
    "area:android"
   ],
   "t": "[M8] Android bridge: UniFFI/JNI over core-api and arm64 build",
-  "b": "**Tests first:** instrumented test adds a download through the bridge; events delivered to Kotlin.\n\n**Acceptance:** core builds for arm64 in CI."
+  "b": "**Tests first:** instrumented test adds a download through the bridge; events delivered to Kotlin.\n\n**Acceptance:** core builds for arm64 in CI.\n\n**Spike follow-up:** Spike: first task is an Android arm64 build of core-torrent with cargo-ndk; if aws-lc-sys fails, switch librqbit to the rust-tls/ring feature set."
  },
  {
   "m": "M8 Android",
