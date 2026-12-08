@@ -61,7 +61,10 @@ fn split_picks_the_range_with_most_remaining() {
     let b = p.next_work().unwrap();
     p.progress(a.id, 90 * MIB).unwrap(); // a has 10 MiB left, b has 100 MiB
     let c = p.next_work().unwrap();
-    assert!(c.start >= b.start && c.end == b.end, "split b, not a: {c:?}");
+    assert!(
+        c.start >= b.start && c.end == b.end,
+        "split b, not a: {c:?}"
+    );
     p.check();
 }
 

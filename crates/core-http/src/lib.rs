@@ -1,4 +1,6 @@
-//! HTTP engine. This module holds the probe (issue #7): what a server will let us do with a URL.
+//! HTTP engine: probe (issue #7) and range planner (issue #8).
+
+pub mod planner;
 
 use std::net::IpAddr;
 

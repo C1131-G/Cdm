@@ -25,3 +25,18 @@ jobs:
           tool: cargo-deny,cargo-audit
       - run: cargo deny check
       - run: cargo audit
+
+  coverage:
+    # Issue #8 acceptance: every line of the planner is exercised by its tests.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - run: cargo llvm-cov -p core_http --test planner --ignore-filename-regex "(lib\.rs|testserver|tests[\/])" --fail-uncovered-lines 0
