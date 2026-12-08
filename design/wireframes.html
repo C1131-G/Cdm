@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cdm wireframes</title>
+<style>
+:root{--bg:#f4f4f6;--panel:#fff;--ink:#1c1c1e;--mute:#6b6b73;--line:#d9d9de;--accent:#4f46e5;--ok:#1a8a4a;--err:#c62828;--warn:#b26a00}
+@media (prefers-color-scheme:dark){:root{--bg:#18181b;--panel:#242428;--ink:#f2f2f5;--mute:#9a9aa5;--line:#3a3a40;--accent:#8b85ff;--ok:#4cc77f;--err:#ff6b6b;--warn:#f0a742}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,Segoe UI,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+h1{font-size:16px;margin:0}
+.group{display:flex;flex-wrap:wrap;gap:4px}
+button.t{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit}
+button.t[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.t:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{padding:16px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.note{max-width:900px;color:var(--mute);font-size:13px}
+.d{width:min(960px,100%);border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden}
+.titlebar{padding:6px 10px;border-bottom:1px solid var(--line);color:var(--mute);font-size:12px}
+.row{display:flex}.col{display:flex;flex-direction:column}
+.tree{width:170px;border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:2px}
+.tree div{padding:5px 8px;border-radius:4px}.tree .on{background:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:600}
+.grow{flex:1;min-width:0}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:13px}
+th{color:var(--mute);font-weight:600}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:90px}.bar i{display:block;height:100%;background:var(--accent)}
+.bar.err i{background:var(--err)}.bar.ok i{background:var(--ok)}
+.toolbar{padding:8px;border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);padding:4px 10px;border-radius:5px;background:var(--bg)}.btn.p{background:var(--accent);color:#fff;border-color:var(--accent)}
+.detail{border-top:1px solid var(--line);padding:8px 10px}.tabs{display:flex;gap:12px;color:var(--mute);margin-bottom:6px}.tabs .on{color:var(--ink);border-bottom:2px solid var(--accent)}
+.seg{display:flex;gap:2px;margin:6px 0}.seg i{flex:1;height:14px;background:var(--line);border-radius:2px}.seg i.f{background:var(--accent)}.seg i.h{background:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.graph{height:50px;border:1px dashed var(--line);border-radius:4px;display:flex;align-items:flex-end;gap:2px;padding:2px}.graph i{flex:1;background:var(--accent);opacity:.6}
+.state{padding:28px;text-align:center;color:var(--mute)}.state b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+.state.err b{color:var(--err)}
+.skel{height:14px;border-radius:4px;background:linear-gradient(90deg,var(--line),transparent,var(--line));background-size:200% 100%;animation:s 1.4s infinite;margin:10px}
+@keyframes s{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.form{padding:14px;display:grid;grid-template-columns:130px 1fr;gap:8px 12px;align-items:center}.form .f{border:1px solid var(--line);border-radius:5px;padding:5px 8px;background:var(--bg)}
+.chips{display:flex;gap:6px;padding:8px;overflow:auto}.chip{border:1px solid var(--line);border-radius:16px;padding:4px 12px;white-space:nowrap}.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.phone{width:min(360px,100%);border:1px solid var(--line);border-radius:22px;background:var(--panel);overflow:hidden;min-height:560px;position:relative;display:flex;flex-direction:column}
+.phone .top{padding:12px 16px;font-weight:600;display:flex;justify-content:space-between;border-bottom:1px solid var(--line)}
+.inset{margin:10px 12px;border-radius:12px;background:var(--bg);overflow:hidden}.inset>div{padding:12px;border-bottom:.5px solid var(--line);min-height:48px}.inset>div:last-child{border:0}
+.fab{position:absolute;right:16px;bottom:16px;width:56px;height:56px;border-radius:28px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:26px}
+.sheet{margin-top:auto;border-top-left-radius:18px;border-top-right-radius:18px;border:1px solid var(--line);padding:14px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
+.scrim{flex:1;background:color-mix(in srgb,var(--ink) 25%,transparent)}
+.pad{padding:12px}.mute{color:var(--mute)}.ok{color:var(--ok)}.err{color:var(--err)}.warn{color:var(--warn)}
+.toggle{display:flex;justify-content:space-between;align-items:center;min-height:48px}.sw{width:40px;height:22px;border-radius:11px;background:var(--accent);position:relative}.sw.off{background:var(--line)}.sw::after{content:"";position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:9px;background:#fff}.sw.off::after{right:auto;left:2px}
+.dec{font-size:12px;color:var(--mute);border-top:1px dashed var(--line);padding:8px 12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cdm wireframes</h1>
+  <div class="group" role="group" aria-label="Platform" id="plat"></div>
+  <div class="group" role="group" aria-label="Screen" id="scr"></div>
+  <div class="group" role="group" aria-label="State" id="st"></div>
+</header>
+<main>
+  <p class="note" id="note"></p>
+  <div id="stage"></div>
+</main>
+<script>
+const STATES=['populated','empty','loading','error'];
+const rows=[['ubuntu-24.04.iso','5.8 GB','62%','48 MB/s','1m 52s','Active'],['holiday.mp4','1.2 GB','100%','-','-','Finished'],['Big Buck Bunny (torrent)','276 MB','31%','4.1 MB/s','1m 10s','Torrent'],['setup.exe','88 MB','0%','-','-','Queued']];
+const tree=(on)=>`<div class="tree">${['All','Active','Queued','Finished','Torrents','Video'].map(x=>`<div class="${x===on?'on':''}">${x}</div>`).join('')}</div>`;
+const stateBox=(s,em,er)=>s==='empty'?`<div class="state"><b>${em[0]}</b>${em[1]}</div>`:s==='loading'?`<div class="skel"></div><div class="skel"></div><div class="skel"></div>`:s==='error'?`<div class="state err" role="alert"><b>${er[0]}</b>${er[1]}<p><span class="btn">Retry</span></p></div>`:'';
+const win=(t,body)=>`<div class="d"><div class="titlebar">${t}</div>${body}</div>`;
+const dec=(t)=>`<div class="dec">Decisions: ${t}</div>`;
+const table=()=>`<table><tr><th>Name</th><th>Size</th><th>Progress</th><th>Speed</th><th>ETA</th><th>Added</th></tr>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><div class="bar ${r[2]==='100%'?'ok':''}"><i style="width:${r[2]}"></i></div></td><td>${r[3]}</td><td>${r[4]}</td><td>Today</td></tr>`).join('')}</table>`;
+const seg=`<div class="detail"><div class="tabs"><span class="on">Segments</span><span>Speed</span><span>Info</span><span>Log</span></div><div class="seg">${'ffffhhfffhppfhfpfffh'.split('').map(c=>`<i class="${c==='f'?'f':c==='h'?'h':''}"></i>`).join('')}</div><div class="graph">${[20,35,50,40,60,70,55,65,80,75].map(h=>`<i style="height:${h}%"></i>`).join('')}</div></div>`;
+const D={
+main:s=>win('Cdm - All downloads',`<div class="toolbar"><span class="btn p">+ Add</span><span class="btn">Pause</span><span class="btn">Resume</span><span class="btn">Delete</span><span class="btn">Scheduler</span><span class="btn">Settings</span></div><div class="row">${tree('All')}<div class="grow">${s==='populated'?table()+seg:stateBox(s,['No downloads yet','Press + Add or paste a link anywhere in the window.'],['Could not load downloads','The download database failed to open. Your files are safe.'])}</div></div>`+dec('D1 category tree + dense table, D2 system theme and accent, D4 collapsible bottom panel with Segments, Speed, Info, Log')),
+add:s=>win('Add download',`<div class="form"><label>URL</label><div class="f">https://example.com/ubuntu-24.04.iso</div><label>File name</label><div class="f">ubuntu-24.04.iso</div><label>Save to</label><div class="f">C:\\Users\\you\\Downloads</div><label>Connections</label><div class="f">8 (adaptive up to 32)</div><label>Size</label><div class="f ${s==='loading'?'':''}">${s==='loading'?'Checking link...':s==='error'?'<span class="err">Link not reachable (404)</span>':s==='empty'?'Unknown size':'5.8 GB, resume supported'}</div><label>Quality</label><div class="f">Direct file (no choices)</div></div><div class="pad row" style="gap:8px;justify-content:flex-end"><span class="btn">Cancel</span><span class="btn">Download later</span><span class="btn p">Start</span></div>`+dec('D3 dialog by default, setting Start instantly for power users')),
+media:s=>win('Choose quality',s==='populated'?`<div class="pad"><b>Big Buck Bunny</b><div class="inset"><div>1080p MP4 + audio - 210 MB</div><div>720p MP4 + audio - 120 MB</div><div>Audio only M4A - 9 MB</div><div>Subtitles: English (SRT)</div></div><span class="btn p">Download</span></div>`:stateBox(s,['No media found on this page','Play the video, then open this list again.'],['This content is protected and cannot be downloaded','DRM-protected video is not supported.']))+dec('Section 5 video pipeline, DRM refusal message'),
+torrents:s=>win('Cdm - Torrents',`<div class="row">${tree('Torrents')}<div class="grow">${s==='populated'?`<table><tr><th>Name</th><th>Size</th><th>Progress</th><th>Down</th><th>Up</th><th>Peers</th><th>Ratio</th></tr><tr><td>Big Buck Bunny</td><td>276 MB</td><td><div class="bar"><i style="width:31%"></i></div></td><td>4.1 MB/s</td><td>300 KB/s</td><td>14</td><td>0.2</td></tr></table><div class="detail"><div class="tabs"><span class="on">Files</span><span>Peers</span><span>Trackers</span></div>Sequential <b>on</b> - Seed to ratio 1.0 - <span class="warn">Peers can see your IP address</span></div>`:stateBox(s,['No torrents','Paste a magnet link or open a .torrent file.'],['Torrent engine stopped','Port is blocked. Try another port or bind an interface in Settings.'])}</div></div>`+dec('Section 6, privacy notice, D12 hand off to the default player')),
+settings:s=>win('Settings',`<div class="row"><div class="tree"><div class="on">General</div><div>Connections</div><div>Speed limits</div><div>Network and proxy</div><div>Torrents</div><div>Helpers</div><div>Notifications</div></div><div class="grow pad">${s==='populated'?`<div class="toggle"><span>Close button minimizes to tray</span><div class="sw"></div></div><div class="toggle"><span>Start downloads instantly</span><div class="sw off"></div></div><div class="toggle"><span>Watch clipboard (opt-in)</span><div class="sw off"></div></div><div class="toggle"><span>Default connections</span><span>8</span></div><div class="toggle"><span>yt-dlp / ffmpeg / Deno</span><span class="ok">Up to date</span></div>`:stateBox(s,['Nothing to show','This page has no settings yet.'],['Could not save settings','Check disk permissions and try again.'])}</div></div>`+dec('D5 close to tray vs quit, D11 keyboard navigation and high contrast, D14 helper status')),
+sched:s=>win('Scheduler',s==='populated'?`<div class="pad"><div class="toggle"><span>Start queue at</span><span>01:00</span></div><div class="toggle"><span>Stop at</span><span>07:00</span></div><div class="toggle"><span>Days</span><span>Mon Tue Wed Thu Fri Sat Sun</span></div><div class="toggle"><span>Max simultaneous downloads</span><span>3</span></div><div class="toggle"><span>Shut down when finished</span><div class="sw off"></div></div></div>`:stateBox(s,['No schedule','Downloads run whenever the queue has room.'],['Invalid time window','Start and stop must differ.']))+dec('Queue, schedule, shutdown-on-finish'),
+first:s=>win('Welcome to Cdm',`<div class="pad"><p class="mute">Step 1 of 3</p><h3>Where should downloads go?</h3><div class="f form" style="grid-template-columns:1fr"><div class="f">C:\\Users\\you\\Downloads</div></div><p class="mute">2 Browser extension - 3 Helpers (yt-dlp, ffmpeg, Deno): now or later</p>${s==='error'?'<p class="err" role="alert">That folder is not writable.</p>':s==='loading'?'<p>Downloading helpers...</p><div class="skel"></div>':''}<p><span class="btn">Back</span> <span class="btn p">Next</span></p></div>`+dec('D10 three-step first run')),
+tray:s=>win('Tray popup',`<div class="pad" style="width:300px"><b>ubuntu-24.04.iso</b><div class="bar"><i style="width:62%"></i></div><div class="mute">62% - 48 MB/s - 1m 52s left</div><p><span class="btn">Pause</span> <span class="btn">Open Cdm</span></p>${s==='error'?'<p class="err">holiday.mp4 failed: server closed connection</p>':''}${s==='empty'?'<p class="mute">No active downloads</p>':''}</div>`+dec('D5 mini progress popup on start; toasts only for completion and failure'))
+};
+const phone=(t,body,extra='')=>`<div class="phone"><div class="top"><span>${t}</span><span>&#9881;</span></div>${body}${extra}</div>`;
+const list=s=>s==='populated'?`<div class="inset">${rows.map(r=>`<div><b>${r[0]}</b><div class="bar ${r[2]==='100%'?'ok':''}"><i style="width:${r[2]}"></i></div><span class="mute">${r[1]} - ${r[3]}</span></div>`).join('')}</div>`:stateBox(s,['Nothing here yet','Share a link from your browser to Cdm.'],['Could not load','Pull to retry.']);
+const A={
+list:s=>phone('Cdm',`<div class="chips">${['All','Active','Done','Torrents','Video'].map((c,i)=>`<span class="chip ${i?'':'on'}">${c}</span>`).join('')}</div>${list(s)}<div class="fab">+</div>`)+dec('D6 one list with filter chips, FAB, Settings behind top-bar icon, no bottom bar, D8 inset grouped list'),
+share:s=>phone('Browser (behind)',`<div class="scrim"></div><div class="sheet" role="dialog"><b>${s==='loading'?'Checking link...':s==='error'?'<span class="err">Link not reachable</span>':'ubuntu-24.04.iso - 5.8 GB'}</b><span>Quality: 1080p</span><span>Folder: Downloads</span><div class="toggle"><span>Wi-Fi only</span><div class="sw"></div></div><span class="btn p">Download</span><span class="mute">Open app</span></div>`)+dec('D7 bottom sheet over the current app'),
+detail:s=>phone('Details',`<div class="inset"><div><b>ubuntu-24.04.iso</b><div class="bar"><i style="width:62%"></i></div></div><div>Speed 48 MB/s</div><div>Connections 8</div><div>Folder Downloads</div></div><div class="pad"><span class="btn">Pause</span> <span class="btn">Delete (undo)</span></div>`)+dec('D8 undo on destructive actions, 48 dp targets'),
+tpick:s=>phone('Choose files',s==='populated'?`<div class="inset"><div>[x] movie.mkv 270 MB</div><div>[x] subs.srt 90 KB</div><div>[ ] sample.mkv 6 MB</div></div><div class="pad"><span class="btn p">Download selected</span></div>`:stateBox(s,['No files in this torrent',''],['Metadata not found','No peers answered. Retry later.'])),
+player:s=>phone('Player',`<div class="state" style="background:#000;color:#fff;margin:0;min-height:200px"><b style="color:#fff">${s==='error'?'Cannot play this file':'Video'}</b>${s==='populated'?'00:41 / 02:10 - Picture-in-picture available - plays partial files':''}</div>`)+dec('D8 built-in Media3 player with picture-in-picture'),
+asettings:s=>phone('Settings',`<div class="inset"><div class="toggle"><span>Wi-Fi only</span><div class="sw"></div></div><div class="toggle"><span>Battery saver pause</span><div class="sw"></div></div><div>Download folder</div><div>Helpers: yt-dlp, ffmpeg</div></div>`)+dec('D8, D11 accessibility, D14 helpers'),
+afirst:s=>phone('Welcome',`<div class="pad"><p class="mute">Step 1 of 3</p><h3>Pick a download folder</h3><div class="f form" style="grid-template-columns:1fr"><div class="f">Downloads</div></div>${s==='error'?'<p class="err" role="alert">Permission denied.</p>':''}<span class="btn p">Next</span></div>`)+dec('D10 first run')
+};
+const names={main:'Main window',add:'Add dialog',media:'Media picker',torrents:'Torrents',settings:'Settings',sched:'Scheduler',first:'First run',tray:'Tray popup',list:'List + chips',share:'Share sheet',detail:'Detail',tpick:'Torrent picker',player:'Player',asettings:'Settings',afirst:'First run'};
+const sets={desktop:['main','add','media','torrents','settings','sched','first','tray'],android:['list','share','detail','tpick','player','asettings','afirst']};
+let plat='desktop',scr='main',st='populated';
+function btn(label,pressed,fn){const b=document.createElement('button');b.className='t';b.textContent=label;b.setAttribute('aria-pressed',pressed);b.onclick=fn;return b}
+function render(){
+  for(const [id,items,cur,set] of [['plat',['desktop','android'],plat,v=>{plat=v;scr=sets[v][0]}],['scr',sets[plat],scr,v=>scr=v],['st',STATES,st,v=>st=v]]){
+    const el=document.getElementById(id);el.replaceChildren(...items.map(i=>btn(names[i]||i,i===cur,()=>{set(i);render()})));
+  }
+  document.getElementById('stage').innerHTML=(plat==='desktop'?D:A)[scr](st);
+  document.getElementById('note').textContent=`${plat} / ${names[scr]} / ${st}. Wireframes only: layout and states, not final visuals.`;
+}
+render();
+</script>
+</body>
+</html>

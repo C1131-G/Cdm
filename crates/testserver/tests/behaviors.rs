@@ -82,7 +82,14 @@ async fn can_ignore_range_header() {
 async fn throttles_to_bytes_per_second() {
     let s = TestServer::start(Config::new(20_000).throttle(40_000)).await;
     let start = Instant::now();
-    let body = client().get(s.url()).send().await.unwrap().bytes().await.unwrap();
+    let body = client()
+        .get(s.url())
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
     let took = start.elapsed();
     assert_eq!(body.len(), 20_000);
     assert!(took >= Duration::from_millis(400), "too fast: {took:?}");
@@ -118,7 +125,12 @@ async fn caps_concurrent_connections_per_ip() {
     let s = TestServer::start(Config::new(200_000).throttle(100_000).per_ip_cap(2)).await;
     let c = client();
     let slow = |c: reqwest::Client, u: String| {
-        tokio::spawn(async move { c.get(u).send().await.unwrap().status() })
+        tokio::spawn(async move {
+            let r = c.get(u).send().await.unwrap();
+            let status = r.status();
+            r.bytes().await.unwrap();
+            status
+        })
     };
     let a = slow(c.clone(), s.url());
     let b = slow(c.clone(), s.url());
