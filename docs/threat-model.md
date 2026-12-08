@@ -34,7 +34,7 @@ Scope: the Windows desktop app and browser extension first; Android notes where 
 | T2 | Browser to native host | Malformed or oversized messages crash or exploit the host | Length limits, strict parser, fuzz targets in CI | #33 |
 | T3 | Remote server to filesystem | Server-supplied filename escapes folder or uses reserved name (`CON`, `..\`) | Filename sanitation, Windows reserved names, long-path handling, collision policy | #15 |
 | T4 | Remote server to disk | Disk fill or sparse-file abuse | Disk-space check, pause on disk full, preallocation limits | #15, #9 |
-| T5 | Remote server to user | Downloaded file is executed unknowingly | Mark-of-the-Web (`Zone.Identifier` stream) written on completion; no auto-run | #15 (owner; acceptance added) |
+| T5 | Remote server to user | Downloaded file is executed unknowingly | Mark-of-the-Web (`Zone.Identifier` stream) written on completion; no auto-run | #15 (acceptance added to the issue) |
 | T6 | Engine to helpers | Command injection via URL or title passed to yt-dlp/ffmpeg | Arguments always passed as arrays, never a shell string; URL scheme allow-list | #30, #31, #32 |
 | T7 | Helper supply chain | Tampered yt-dlp/ffmpeg/Deno download | Pinned hashes or signatures from official sources, verify before first run and after update | #30 |
 | T8 | Stream server | Other local processes or web pages read partial files or torrents | Bind `127.0.0.1`, random per-session token, Host header check, no CORS | #23 |

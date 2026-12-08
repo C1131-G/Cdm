@@ -1,47 +1,434 @@
 [
-{"m":"M0 Setup and design","l":["phase-0","area:infra"],"t":"[M0] Rust workspace, crate skeleton and Windows CI","b":"Create the workspace (`core-types`, `core-store`, `core-http`, `core-torrent`, `core-media`, `core-stream`, `core-api`, `app-desktop`, `host-native`, `testserver`).\n\n**Tests first (red):** CI job that runs `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo deny`, `cargo audit` on Windows and fails on a deliberate failing test.\n\n**Acceptance:** CI green on main; pinned toolchain via `rust-toolchain.toml`; gpuikit version pinned; README build steps."},
-{"m":"M0 Setup and design","l":["phase-0","area:infra"],"t":"[M0] Test server crate (range, throttle, disconnect, ETag change, expiring URL)","b":"Shared dev-dependency used by every engine test.\n\n**Tests first:** tests of the server itself: serves ranges, ignores Range when configured, throttles to N B/s, drops connection at byte X, changes ETag after Y requests, expires URL after T seconds, per-IP connection cap.\n\n**Acceptance:** each behavior toggled by config and covered by a test; documented in `testserver/README`."},
-{"m":"M0 Setup and design","l":["phase-0","area:design","documentation"],"t":"[M0] HTML wireframes: desktop and Android (all states)","b":"Per PLAN.md section 1. Desktop: main window, Add dialog, media picker, torrents, settings, scheduler, first-run, tray popup. Android: list+chips, share sheet, detail, torrent picker, player, settings, first-run. Each with empty/loading/error/populated.\n\n**Acceptance:** `design/wireframes.html` committed and reviewed; decisions D1-D12 visibly reflected."},
-{"m":"M0 Setup and design","l":["phase-0","area:torrent","documentation"],"t":"[M0] Spike: librqbit capability check (v2/hybrid, uTP, DHT, sequential, selection)","b":"Time-boxed spike against a local tracker and swarm.\n\n**Output:** `docs/torrent-spike.md` with a table: feature, works, notes, workaround. Include Android arm64 build feasibility.\n\n**Acceptance:** documented go/no-go; follow-up issues adjusted."},
-{"m":"M0 Setup and design","l":["phase-0","documentation","security"],"t":"[M0] Threat model and security policy","b":"Document assets, trust boundaries (browser, native host, helpers, stream server, update channel) and mitigations from PLAN.md 2.7. Add `SECURITY.md`.\n\n**Acceptance:** reviewed doc; each mitigation mapped to an issue."},
-{"m":"M0 Setup and design","l":["phase-0","documentation"],"t":"[M0] Decide license (MIT vs GPLv3 vs MPL-2.0)","b":"Repo currently MIT. Evaluate effects of bundling or downloading ffmpeg/yt-dlp/Deno and librqbit license. Decide before first public release.\n\n**Acceptance:** decision recorded in `docs/adr/0001-license.md`; LICENSE updated if changed."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Probe: size, ranges, ETag, filename, redirects","b":"**Tests first:** HEAD ok; HEAD blocked -> ranged GET fallback; no Accept-Ranges; server returns 200 to Range; redirects; Content-Disposition filename; unknown size; no gzip on ranged requests.\n\n**Acceptance:** `Probe` struct returned; all cases pass against `testserver`."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Range planner and dynamic splitter (pure logic)","b":"State machine `Pending -> Active -> Done | Failed(n)`. When a worker frees, split the largest unfinished range in half, min split 512 KiB.\n\n**Tests first (no network):** property tests that ranges never overlap, never leave gaps, cover the file exactly; split minimum respected; failure returns range to pool.\n\n**Acceptance:** 100% of splitter branches covered."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Segmented downloader: workers, preallocation, positional writes","b":"**Tests first:** downloads 100 MB file identical by SHA-256; preallocated size; N connections observed at server; single-stream fallback when ranges unsupported; bounded memory.\n\n**Acceptance:** byte-identical output; CLI `cdm get <url>`."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Resume and persistence of range state","b":"Save state ~5 s and on pause. Validate ETag/Last-Modified before resume.\n\n**Tests first:** kill process mid-download then resume -> identical file; ETag changed -> restart prompt; corrupt state file -> safe restart.\n\n**Acceptance:** survives `kill -9` test in CI."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Retry, backoff, URL refresh hook, mirrors","b":"**Tests first:** random disconnects; 503 with Retry-After; expiring URL triggers refresh callback; mirror failover; per-range retry cap.\n\n**Acceptance:** file completes under 20% injected failure rate."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Adaptive connection count and per-IP limit detection","b":"Add connections while throughput grows; stop when it does not; detect servers that cap per IP (429/connection refused) and back off.\n\n**Tests first:** simulated per-IP cap of 4; throttled-per-connection server; shared-bandwidth server.\n\n**Acceptance:** never exceeds working connection count by more than 1; throughput >= single-connection baseline."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Speed limits, global and per-task","b":"Token-bucket limiter.\n\n**Tests first:** measured rate within 5% of limit over 10 s; changing limit live; per-task vs global.\n\n**Acceptance:** tests pass; no starvation."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Auth, cookies, headers, referer, proxy","b":"**Tests first:** server requiring cookie/referer/basic auth; HTTP, SOCKS5 and system proxy; secrets never appear in logs.\n\n**Acceptance:** pass; log-redaction test."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine","security"],"t":"[M1] Filename sanitation, collision policy, disk-space checks","b":"**Tests first:** `..\\`, reserved Windows names, long paths, unicode; collision ask/rename/overwrite/skip; insufficient space before preallocate; disk full mid-download pauses cleanly.\n\n**Acceptance:** no write outside target folder in fuzz test."},
-{"m":"M1 HTTP engine","l":["phase-1","tdd","area:engine"],"t":"[M1] Checksum verification and benchmark harness","b":"Optional SHA-256/MD5 verify. Benchmark script comparing single connection vs engine vs aria2 on the same files.\n\n**Acceptance:** report committed; engine saturates a throttled test line within 90%."},
-{"m":"M2 Persistence and API","l":["phase-2","tdd","area:store"],"t":"[M2] SQLite store with migrations","b":"Tables: tasks, segments, history, settings, host rules.\n\n**Tests first:** migration up from empty and from each version; transactional segment writes; crash during write recovers; history cleanup and CSV export.\n\n**Acceptance:** tests pass on Windows CI."},
-{"m":"M2 Persistence and API","l":["phase-2","tdd","area:api"],"t":"[M2] core-api: versioned commands and events","b":"Commands: add, pause, resume, cancel, set limits, query. Events stream is the only UI update path.\n\n**Tests first:** contract tests; version mismatch rejected; event ordering; no UI crate dependency.\n\n**Acceptance:** CLI rewritten on top of core-api."},
-{"m":"M2 Persistence and API","l":["phase-2","tdd","area:api"],"t":"[M2] Queue, concurrency limit and scheduler core","b":"Max concurrent, priorities, schedule windows, shutdown-on-finish action.\n\n**Tests first:** fake clock; clock change; DST; queue reorder; windows crossing midnight.\n\n**Acceptance:** deterministic tests pass."},
-{"m":"M3 Torrents","l":["phase-3","tdd","area:torrent"],"t":"[M3] core-torrent wrapper: add magnet/.torrent/URL","b":"**Tests first:** local tracker and swarm; magnet metadata fetch; .torrent add; invalid input errors.\n\n**Acceptance:** downloads a legal test torrent via core-api."},
-{"m":"M3 Torrents","l":["phase-3","tdd","area:torrent"],"t":"[M3] Torrent file selection, sequential mode, seeding limits","b":"**Tests first:** select subset writes only those files; sequential order; ratio and time limits stop seeding; shared speed limits.\n\n**Acceptance:** pass."},
-{"m":"M3 Torrents","l":["phase-3","tdd","area:torrent","security"],"t":"[M3] Network: DHT, PEX, uTP, UPnP/NAT-PMP, interface binding","b":"**Tests first:** port mapping mock; bind-to-interface refuses traffic when interface is down (VPN kill-switch behavior).\n\n**Acceptance:** documented privacy notice text for UI."},
-{"m":"M3 Torrents","l":["phase-3","tdd","area:stream"],"t":"[M3] core-stream: local range server for external players","b":"127.0.0.1 only, random token per session.\n\n**Tests first:** no token -> 403; wrong host header -> rejected; range requests on partial files; token rotates.\n\n**Acceptance:** external player opens a partially downloaded file."},
-{"m":"M4 Desktop UI","l":["phase-4","area:ui"],"t":"[M4] App shell: window, category tree, table, system theme and accent","b":"Per wireframes D1/D2. Component layer wrapping gpuikit.\n\n**Tests first:** view-model tests for sorting, filtering, selection, category counts.\n\n**Acceptance:** list renders 10,000 rows smoothly; keyboard navigation."},
-{"m":"M4 Desktop UI","l":["phase-4","area:ui"],"t":"[M4] Add-download dialog and instant-start setting","b":"D3: filename, folder, connections, size, resume support, quality picker slot.\n\n**Tests first:** view-model validation (bad URL, bad folder, duplicate URL).\n\n**Acceptance:** matches wireframe; setting persists."},
-{"m":"M4 Desktop UI","l":["phase-4","area:ui"],"t":"[M4] Detail panel: segment bar, speed graph, info, log","b":"D4. Segment bar renders per-connection ranges from engine events.\n\n**Tests first:** mapping events -> segment bar model; graph sampling window.\n\n**Acceptance:** live view of a running test download."},
-{"m":"M4 Desktop UI","l":["phase-4","area:ui"],"t":"[M4] Torrents view and settings screens","b":"Torrent list, file picker, privacy notice; settings (connections, limits, folders, proxy, helpers).\n\n**Tests first:** settings validation and persistence view-models.\n\n**Acceptance:** all settings round-trip through core-store."},
-{"m":"M4 Desktop UI","l":["phase-4","area:ui"],"t":"[M4] Tray, notifications, close-to-tray, mini progress popup","b":"D5. Toasts only for completion and failure.\n\n**Tests first:** notification policy unit tests (no spam, coalescing).\n\n**Acceptance:** manual checklist passes on Windows 11."},
-{"m":"M4 Desktop UI","l":["phase-4","area:ui","accessibility"],"t":"[M4] First-run setup (3 steps) and accessibility pass","b":"D10/D11. Folder, extension install link, helper download now/later. All strings externalized.\n\n**Tests first:** first-run state machine; string-externalization lint (no hard-coded UI strings).\n\n**Acceptance:** keyboard-only walkthrough and high-contrast check recorded."},
-{"m":"M5 Video","l":["phase-5","tdd","area:media"],"t":"[M5] Helper manager: download, verify hash, update yt-dlp/ffmpeg/Deno","b":"D14.\n\n**Tests first:** hash mismatch refused; interrupted download resumes; arguments passed as arrays (no shell); update on extraction failure.\n\n**Acceptance:** helpers installed to app data and runnable."},
-{"m":"M5 Video","l":["phase-5","tdd","area:media"],"t":"[M5] HLS and DASH parser and parallel segment download","b":"Unencrypted and AES-128 with open key. Reject DRM with clear message.\n\n**Tests first:** fixture manifests (master/media playlists, SegmentTemplate, SegmentTimeline), encrypted fixture, DRM fixture refused.\n\n**Acceptance:** merged file plays; ffmpeg mux step tested."},
-{"m":"M5 Video","l":["phase-5","tdd","area:media"],"t":"[M5] yt-dlp integration: extract, quality picker, merge, playlists, subtitles","b":"**Tests first:** parse recorded yt-dlp JSON fixtures; format selection logic; playlist selection; failure -> update helper -> retry once.\n\n**Acceptance:** works on common unprotected sites; picker UI hooked to M4."},
-{"m":"M6 Browser integration","l":["phase-6","tdd","area:extension"],"t":"[M6] Native messaging host and protocol","b":"Chrome, Edge, Firefox host manifests; extension ID allow-list.\n\n**Tests first:** protocol framing, oversized message rejected, unknown ID rejected, fuzz test.\n\n**Acceptance:** host forwards add-download to core-api."},
-{"m":"M6 Browser integration","l":["phase-6","area:extension"],"t":"[M6] MV3 extension: capture, media list, floating button, context menu","b":"TypeScript strict. Minimal permissions. Intercept rules (size threshold, type list, exclude sites, Shift to bypass). Forward cookies/headers/referer.\n\n**Tests first:** Playwright against a local media page; rule-engine unit tests.\n\n**Acceptance:** click on a page starts a download in the app."},
-{"m":"M7 Polish and release","l":["phase-7","area:release"],"t":"[M7] Installer (MSI), native host registration, uninstall cleanup","b":"**Acceptance:** clean install/uninstall on fresh Windows 11 VM; registry entries removed."},
-{"m":"M7 Polish and release","l":["phase-7","area:release","security"],"t":"[M7] Signed auto-update and release pipeline","b":"Signed update manifest, stable/beta channel, signed binaries.\n\n**Tests first:** tampered manifest refused; downgrade refused.\n\n**Acceptance:** update from N to N+1 in CI VM."},
-{"m":"M7 Polish and release","l":["phase-7","area:release"],"t":"[M7] Soak, performance and benchmark release gate","b":"100 concurrent downloads, 50 GB file, disk full, network switch; benchmark vs aria2.\n\n**Acceptance:** results published; gate fails release on regression."},
-{"m":"M7 Polish and release","l":["phase-7","documentation"],"t":"[M7] Docs: user guide, FAQ (per-IP limits, DRM), CONTRIBUTING","b":"**Acceptance:** published in `docs/`; linked from README."},
-{"m":"M8 Android","l":["phase-8","area:android"],"t":"[M8] Android bridge: UniFFI/JNI over core-api and arm64 build","b":"**Tests first:** instrumented test adds a download through the bridge; events delivered to Kotlin.\n\n**Acceptance:** core builds for arm64 in CI."},
-{"m":"M8 Android","l":["phase-8","area:android"],"t":"[M8] Compose app: list with filter chips, FAB, calm iOS-like theme","b":"D6/D8. View-model tests in Kotlin.\n\n**Acceptance:** matches wireframes; TalkBack labels."},
-{"m":"M8 Android","l":["phase-8","area:android"],"t":"[M8] Share intent bottom sheet and magnet/.torrent VIEW handling","b":"D7. ACTION_SEND text/URL, VIEW magnet and .torrent.\n\n**Tests first:** intent parsing unit tests.\n\n**Acceptance:** sharing from Chrome shows the sheet over the browser."},
-{"m":"M8 Android","l":["phase-8","area:android"],"t":"[M8] Foreground service, WorkManager, Wi-Fi-only, battery-saver handling","b":"**Acceptance:** download survives app swipe-away and Doze on test device; Wi-Fi-only respected."},
-{"m":"M8 Android","l":["phase-8","area:android"],"t":"[M8] Storage Access Framework folder and Media3 player (PiP, partial files)","b":"**Acceptance:** plays finished and partially downloaded files."},
-{"m":"M8 Android","l":["phase-8","area:android"],"t":"[M8] Android yt-dlp/ffmpeg packaging and updater; F-Droid/APK distribution","b":"Evaluate community libraries. No Play build with video-site support.\n\n**Acceptance:** video-site download on device; release APK signed."},
-{"m":"M9 Extras","l":["phase-9"],"t":"[M9] Phone-to-PC pairing, macOS/Linux ports, GPUI mobile experiment","b":"Optional; split into separate issues when scheduled."}
+ {
+  "m": "M0 Setup and design",
+  "l": [
+   "phase-0",
+   "area:infra"
+  ],
+  "t": "[M0] Rust workspace, crate skeleton and Windows CI",
+  "b": "Create the workspace (`core-types`, `core-store`, `core-http`, `core-torrent`, `core-media`, `core-stream`, `core-api`, `app-desktop`, `host-native`, `testserver`).\n\n**Tests first (red):** CI job that runs `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo deny`, `cargo audit` on Windows and fails on a deliberate failing test.\n\n**Acceptance:** CI green on main; pinned toolchain via `rust-toolchain.toml`; gpuikit version pinned; README build steps."
+ },
+ {
+  "m": "M0 Setup and design",
+  "l": [
+   "phase-0",
+   "area:infra"
+  ],
+  "t": "[M0] Test server crate (range, throttle, disconnect, ETag change, expiring URL)",
+  "b": "Shared dev-dependency used by every engine test.\n\n**Tests first:** tests of the server itself: serves ranges, ignores Range when configured, throttles to N B/s, drops connection at byte X, changes ETag after Y requests, expires URL after T seconds, per-IP connection cap.\n\n**Acceptance:** each behavior toggled by config and covered by a test; documented in `testserver/README`."
+ },
+ {
+  "m": "M0 Setup and design",
+  "l": [
+   "phase-0",
+   "area:design",
+   "documentation"
+  ],
+  "t": "[M0] HTML wireframes: desktop and Android (all states)",
+  "b": "Per PLAN.md section 1. Desktop: main window, Add dialog, media picker, torrents, settings, scheduler, first-run, tray popup. Android: list+chips, share sheet, detail, torrent picker, player, settings, first-run. Each with empty/loading/error/populated.\n\n**Acceptance:** `design/wireframes.html` committed and reviewed; decisions D1-D12 visibly reflected."
+ },
+ {
+  "m": "M0 Setup and design",
+  "l": [
+   "phase-0",
+   "area:torrent",
+   "documentation"
+  ],
+  "t": "[M0] Spike: librqbit capability check (v2/hybrid, uTP, DHT, sequential, selection)",
+  "b": "Time-boxed spike against a local tracker and swarm.\n\n**Output:** `docs/torrent-spike.md` with a table: feature, works, notes, workaround. Include Android arm64 build feasibility.\n\n**Acceptance:** documented go/no-go; follow-up issues adjusted."
+ },
+ {
+  "m": "M0 Setup and design",
+  "l": [
+   "phase-0",
+   "documentation",
+   "security"
+  ],
+  "t": "[M0] Threat model and security policy",
+  "b": "Document assets, trust boundaries (browser, native host, helpers, stream server, update channel) and mitigations from PLAN.md 2.7. Add `SECURITY.md`.\n\n**Acceptance:** reviewed doc; each mitigation mapped to an issue."
+ },
+ {
+  "m": "M0 Setup and design",
+  "l": [
+   "phase-0",
+   "documentation"
+  ],
+  "t": "[M0] Decide license (MIT vs GPLv3 vs MPL-2.0)",
+  "b": "Repo currently MIT. Evaluate effects of bundling or downloading ffmpeg/yt-dlp/Deno and librqbit license. Decide before first public release.\n\n**Acceptance:** decision recorded in `docs/adr/0001-license.md`; LICENSE updated if changed."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Probe: size, ranges, ETag, filename, redirects",
+  "b": "**Tests first:** HEAD ok; HEAD blocked -> ranged GET fallback; no Accept-Ranges; server returns 200 to Range; redirects; Content-Disposition filename; unknown size; no gzip on ranged requests.\n\n**Acceptance:** `Probe` struct returned; all cases pass against `testserver`.\n\n**Threat-model acceptance:** Redirects: refuse HTTPS->HTTP downgrade, scheme allow-list (http/https only), warn on loopback/private targets (T20)."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Range planner and dynamic splitter (pure logic)",
+  "b": "State machine `Pending -> Active -> Done | Failed(n)`. When a worker frees, split the largest unfinished range in half, min split 512 KiB.\n\n**Tests first (no network):** property tests that ranges never overlap, never leave gaps, cover the file exactly; split minimum respected; failure returns range to pool.\n\n**Acceptance:** 100% of splitter branches covered."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Segmented downloader: workers, preallocation, positional writes",
+  "b": "**Tests first:** downloads 100 MB file identical by SHA-256; preallocated size; N connections observed at server; single-stream fallback when ranges unsupported; bounded memory.\n\n**Acceptance:** byte-identical output; CLI `cdm get <url>`."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Resume and persistence of range state",
+  "b": "Save state ~5 s and on pause. Validate ETag/Last-Modified before resume.\n\n**Tests first:** kill process mid-download then resume -> identical file; ETag changed -> restart prompt; corrupt state file -> safe restart.\n\n**Acceptance:** survives `kill -9` test in CI."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Retry, backoff, URL refresh hook, mirrors",
+  "b": "**Tests first:** random disconnects; 503 with Retry-After; expiring URL triggers refresh callback; mirror failover; per-range retry cap.\n\n**Acceptance:** file completes under 20% injected failure rate."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Adaptive connection count and per-IP limit detection",
+  "b": "Add connections while throughput grows; stop when it does not; detect servers that cap per IP (429/connection refused) and back off.\n\n**Tests first:** simulated per-IP cap of 4; throttled-per-connection server; shared-bandwidth server.\n\n**Acceptance:** never exceeds working connection count by more than 1; throughput >= single-connection baseline."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Speed limits, global and per-task",
+  "b": "Token-bucket limiter.\n\n**Tests first:** measured rate within 5% of limit over 10 s; changing limit live; per-task vs global.\n\n**Acceptance:** tests pass; no starvation."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Auth, cookies, headers, referer, proxy",
+  "b": "**Tests first:** server requiring cookie/referer/basic auth; HTTP, SOCKS5 and system proxy; secrets never appear in logs.\n\n**Acceptance:** pass; log-redaction test.\n\n**Threat-model acceptance:** Strip credentials and cookies on cross-origin redirect; default TLS certificate validation (T20)."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine",
+   "security"
+  ],
+  "t": "[M1] Filename sanitation, collision policy, disk-space checks",
+  "b": "**Tests first:** `..\\`, reserved Windows names, long paths, unicode; collision ask/rename/overwrite/skip; insufficient space before preallocate; disk full mid-download pauses cleanly.\n\n**Acceptance:** no write outside target folder in fuzz test.\n\n**Threat-model acceptance:** Write Mark-of-the-Web (Zone.Identifier) on completion; reject ADS (name::$DATA), trailing dot/space, 8.3 and junction escapes by canonicalising the final path (T5, T22); apply the same checks to torrent paths (T13)."
+ },
+ {
+  "m": "M1 HTTP engine",
+  "l": [
+   "phase-1",
+   "tdd",
+   "area:engine"
+  ],
+  "t": "[M1] Checksum verification and benchmark harness",
+  "b": "Optional SHA-256/MD5 verify. Benchmark script comparing single connection vs engine vs aria2 on the same files.\n\n**Acceptance:** report committed; engine saturates a throttled test line within 90%."
+ },
+ {
+  "m": "M2 Persistence and API",
+  "l": [
+   "phase-2",
+   "tdd",
+   "area:store"
+  ],
+  "t": "[M2] SQLite store with migrations",
+  "b": "Tables: tasks, segments, history, settings, host rules.\n\n**Tests first:** migration up from empty and from each version; transactional segment writes; crash during write recovers; history cleanup and CSV export.\n\n**Acceptance:** tests pass on Windows CI.\n\n**Threat-model acceptance:** Persist secrets (cookies, token URLs, auth headers) encrypted with DPAPI or not at all; redact in history and exports (T21)."
+ },
+ {
+  "m": "M2 Persistence and API",
+  "l": [
+   "phase-2",
+   "tdd",
+   "area:api"
+  ],
+  "t": "[M2] core-api: versioned commands and events",
+  "b": "Commands: add, pause, resume, cancel, set limits, query. Events stream is the only UI update path.\n\n**Tests first:** contract tests; version mismatch rejected; event ordering; no UI crate dependency.\n\n**Acceptance:** CLI rewritten on top of core-api."
+ },
+ {
+  "m": "M2 Persistence and API",
+  "l": [
+   "phase-2",
+   "tdd",
+   "area:api"
+  ],
+  "t": "[M2] Queue, concurrency limit and scheduler core",
+  "b": "Max concurrent, priorities, schedule windows, shutdown-on-finish action.\n\n**Tests first:** fake clock; clock change; DST; queue reorder; windows crossing midnight.\n\n**Acceptance:** deterministic tests pass."
+ },
+ {
+  "m": "M3 Torrents",
+  "l": [
+   "phase-3",
+   "tdd",
+   "area:torrent"
+  ],
+  "t": "[M3] core-torrent wrapper: add magnet/.torrent/URL",
+  "b": "**Tests first:** local tracker and swarm; magnet metadata fetch; .torrent add; invalid input errors.\n\n**Acceptance:** downloads a legal test torrent via core-api.\n\n**Threat-model acceptance:** Bencode parser fuzz target in CI (T13)."
+ },
+ {
+  "m": "M3 Torrents",
+  "l": [
+   "phase-3",
+   "tdd",
+   "area:torrent"
+  ],
+  "t": "[M3] Torrent file selection, sequential mode, seeding limits",
+  "b": "**Tests first:** select subset writes only those files; sequential order; ratio and time limits stop seeding; shared speed limits.\n\n**Acceptance:** pass."
+ },
+ {
+  "m": "M3 Torrents",
+  "l": [
+   "phase-3",
+   "tdd",
+   "area:torrent",
+   "security"
+  ],
+  "t": "[M3] Network: DHT, PEX, uTP, UPnP/NAT-PMP, interface binding",
+  "b": "**Tests first:** port mapping mock; bind-to-interface refuses traffic when interface is down (VPN kill-switch behavior).\n\n**Acceptance:** documented privacy notice text for UI."
+ },
+ {
+  "m": "M3 Torrents",
+  "l": [
+   "phase-3",
+   "tdd",
+   "area:stream"
+  ],
+  "t": "[M3] core-stream: local range server for external players",
+  "b": "127.0.0.1 only, random token per session.\n\n**Tests first:** no token -> 403; wrong host header -> rejected; range requests on partial files; token rotates.\n\n**Acceptance:** external player opens a partially downloaded file.\n\n**Threat-model acceptance:** Per-file token, Host header must be 127.0.0.1:port, short expiry, no Referer (T23)."
+ },
+ {
+  "m": "M4 Desktop UI",
+  "l": [
+   "phase-4",
+   "area:ui"
+  ],
+  "t": "[M4] App shell: window, category tree, table, system theme and accent",
+  "b": "Per wireframes D1/D2. Component layer wrapping gpuikit.\n\n**Tests first:** view-model tests for sorting, filtering, selection, category counts.\n\n**Acceptance:** list renders 10,000 rows smoothly; keyboard navigation.\n\n**Threat-model acceptance:** Clipboard monitoring off by default and opt-in (T10)."
+ },
+ {
+  "m": "M4 Desktop UI",
+  "l": [
+   "phase-4",
+   "area:ui"
+  ],
+  "t": "[M4] Add-download dialog and instant-start setting",
+  "b": "D3: filename, folder, connections, size, resume support, quality picker slot.\n\n**Tests first:** view-model validation (bad URL, bad folder, duplicate URL).\n\n**Acceptance:** matches wireframe; setting persists.\n\n**Threat-model acceptance:** Warn when the target host is loopback/private; user confirms every extension-initiated add (T15)."
+ },
+ {
+  "m": "M4 Desktop UI",
+  "l": [
+   "phase-4",
+   "area:ui"
+  ],
+  "t": "[M4] Detail panel: segment bar, speed graph, info, log",
+  "b": "D4. Segment bar renders per-connection ranges from engine events.\n\n**Tests first:** mapping events -> segment bar model; graph sampling window.\n\n**Acceptance:** live view of a running test download."
+ },
+ {
+  "m": "M4 Desktop UI",
+  "l": [
+   "phase-4",
+   "area:ui"
+  ],
+  "t": "[M4] Torrents view and settings screens",
+  "b": "Torrent list, file picker, privacy notice; settings (connections, limits, folders, proxy, helpers).\n\n**Tests first:** settings validation and persistence view-models.\n\n**Acceptance:** all settings round-trip through core-store.\n\n**Threat-model acceptance:** Clipboard watch is an explicit opt-in setting (T10)."
+ },
+ {
+  "m": "M4 Desktop UI",
+  "l": [
+   "phase-4",
+   "area:ui"
+  ],
+  "t": "[M4] Tray, notifications, close-to-tray, mini progress popup",
+  "b": "D5. Toasts only for completion and failure.\n\n**Tests first:** notification policy unit tests (no spam, coalescing).\n\n**Acceptance:** manual checklist passes on Windows 11."
+ },
+ {
+  "m": "M4 Desktop UI",
+  "l": [
+   "phase-4",
+   "area:ui",
+   "accessibility"
+  ],
+  "t": "[M4] First-run setup (3 steps) and accessibility pass",
+  "b": "D10/D11. Folder, extension install link, helper download now/later. All strings externalized.\n\n**Tests first:** first-run state machine; string-externalization lint (no hard-coded UI strings).\n\n**Acceptance:** keyboard-only walkthrough and high-contrast check recorded."
+ },
+ {
+  "m": "M5 Video",
+  "l": [
+   "phase-5",
+   "tdd",
+   "area:media"
+  ],
+  "t": "[M5] Helper manager: download, verify hash, update yt-dlp/ffmpeg/Deno",
+  "b": "D14.\n\n**Tests first:** hash mismatch refused; interrupted download resumes; arguments passed as arrays (no shell); update on extraction failure.\n\n**Acceptance:** helpers installed to app data and runnable.\n\n**Threat-model acceptance:** Re-verify helper hash immediately before launch; per-user install folder with restricted ACL; load DLLs only from helper folder; Deno with minimal permissions (T19)."
+ },
+ {
+  "m": "M5 Video",
+  "l": [
+   "phase-5",
+   "tdd",
+   "area:media"
+  ],
+  "t": "[M5] HLS and DASH parser and parallel segment download",
+  "b": "Unencrypted and AES-128 with open key. Reject DRM with clear message.\n\n**Tests first:** fixture manifests (master/media playlists, SegmentTemplate, SegmentTimeline), encrypted fixture, DRM fixture refused.\n\n**Acceptance:** merged file plays; ffmpeg mux step tested."
+ },
+ {
+  "m": "M5 Video",
+  "l": [
+   "phase-5",
+   "tdd",
+   "area:media"
+  ],
+  "t": "[M5] yt-dlp integration: extract, quality picker, merge, playlists, subtitles",
+  "b": "**Tests first:** parse recorded yt-dlp JSON fixtures; format selection logic; playlist selection; failure -> update helper -> retry once.\n\n**Acceptance:** works on common unprotected sites; picker UI hooked to M4.\n\n**Threat-model acceptance:** Pass '--' before URLs; option allow-list; ignore user yt-dlp config files (T18)."
+ },
+ {
+  "m": "M6 Browser integration",
+  "l": [
+   "phase-6",
+   "tdd",
+   "area:extension"
+  ],
+  "t": "[M6] Native messaging host and protocol",
+  "b": "Chrome, Edge, Firefox host manifests; extension ID allow-list.\n\n**Tests first:** protocol framing, oversized message rejected, unknown ID rejected, fuzz test.\n\n**Acceptance:** host forwards add-download to core-api."
+ },
+ {
+  "m": "M6 Browser integration",
+  "l": [
+   "phase-6",
+   "area:extension"
+  ],
+  "t": "[M6] MV3 extension: capture, media list, floating button, context menu",
+  "b": "TypeScript strict. Minimal permissions. Intercept rules (size threshold, type list, exclude sites, Shift to bypass). Forward cookies/headers/referer.\n\n**Tests first:** Playwright against a local media page; rule-engine unit tests.\n\n**Acceptance:** click on a page starts a download in the app.\n\n**Threat-model acceptance:** Minimal MV3 permissions; floating button in closed shadow DOM; never expose host messages to the page (T24)."
+ },
+ {
+  "m": "M7 Polish and release",
+  "l": [
+   "phase-7",
+   "area:release"
+  ],
+  "t": "[M7] Installer (MSI), native host registration, uninstall cleanup",
+  "b": "**Acceptance:** clean install/uninstall on fresh Windows 11 VM; registry entries removed."
+ },
+ {
+  "m": "M7 Polish and release",
+  "l": [
+   "phase-7",
+   "area:release",
+   "security"
+  ],
+  "t": "[M7] Signed auto-update and release pipeline",
+  "b": "Signed update manifest, stable/beta channel, signed binaries.\n\n**Tests first:** tampered manifest refused; downgrade refused.\n\n**Acceptance:** update from N to N+1 in CI VM.\n\n**Threat-model acceptance:** Signing key kept offline or in CI secret store; rotation and revocation plan documented (T25)."
+ },
+ {
+  "m": "M7 Polish and release",
+  "l": [
+   "phase-7",
+   "area:release"
+  ],
+  "t": "[M7] Soak, performance and benchmark release gate",
+  "b": "100 concurrent downloads, 50 GB file, disk full, network switch; benchmark vs aria2.\n\n**Acceptance:** results published; gate fails release on regression."
+ },
+ {
+  "m": "M7 Polish and release",
+  "l": [
+   "phase-7",
+   "documentation"
+  ],
+  "t": "[M7] Docs: user guide, FAQ (per-IP limits, DRM), CONTRIBUTING",
+  "b": "**Acceptance:** published in `docs/`; linked from README."
+ },
+ {
+  "m": "M8 Android",
+  "l": [
+   "phase-8",
+   "area:android"
+  ],
+  "t": "[M8] Android bridge: UniFFI/JNI over core-api and arm64 build",
+  "b": "**Tests first:** instrumented test adds a download through the bridge; events delivered to Kotlin.\n\n**Acceptance:** core builds for arm64 in CI."
+ },
+ {
+  "m": "M8 Android",
+  "l": [
+   "phase-8",
+   "area:android"
+  ],
+  "t": "[M8] Compose app: list with filter chips, FAB, calm iOS-like theme",
+  "b": "D6/D8. View-model tests in Kotlin.\n\n**Acceptance:** matches wireframes; TalkBack labels."
+ },
+ {
+  "m": "M8 Android",
+  "l": [
+   "phase-8",
+   "area:android"
+  ],
+  "t": "[M8] Share intent bottom sheet and magnet/.torrent VIEW handling",
+  "b": "D7. ACTION_SEND text/URL, VIEW magnet and .torrent.\n\n**Tests first:** intent parsing unit tests.\n\n**Acceptance:** sharing from Chrome shows the sheet over the browser."
+ },
+ {
+  "m": "M8 Android",
+  "l": [
+   "phase-8",
+   "area:android"
+  ],
+  "t": "[M8] Foreground service, WorkManager, Wi-Fi-only, battery-saver handling",
+  "b": "**Acceptance:** download survives app swipe-away and Doze on test device; Wi-Fi-only respected."
+ },
+ {
+  "m": "M8 Android",
+  "l": [
+   "phase-8",
+   "area:android"
+  ],
+  "t": "[M8] Storage Access Framework folder and Media3 player (PiP, partial files)",
+  "b": "**Acceptance:** plays finished and partially downloaded files."
+ },
+ {
+  "m": "M8 Android",
+  "l": [
+   "phase-8",
+   "area:android"
+  ],
+  "t": "[M8] Android yt-dlp/ffmpeg packaging and updater; F-Droid/APK distribution",
+  "b": "Evaluate community libraries. No Play build with video-site support.\n\n**Acceptance:** video-site download on device; release APK signed."
+ },
+ {
+  "m": "M9 Extras",
+  "l": [
+   "phase-9"
+  ],
+  "t": "[M9] Phone-to-PC pairing, macOS/Linux ports, GPUI mobile experiment",
+  "b": "Optional; split into separate issues when scheduled."
+ }
 ]

@@ -20,6 +20,10 @@ Date: 2026-12-08. The owner was unavailable and told the assistant to complete e
 
 Verdicts: SECURITY.md APPROVE; wireframes and threat model CHANGES REQUESTED. Addressed:
 
-- Wireframes: state matrix filled for every screen (64 combinations render); tray empty state fixed, tray menu and toasts added; first-run shows all 3 steps; D12 default-player actions and row menu added; D4 collapse and tab hints; collision, disk-full, per-IP and ETag-change screen added; undo snackbar; accent placeholder annotated.
+- Wireframes: state matrix filled for every screen (64 combinations render; every state differs or is marked not applicable); tray empty state fixed, tray menu and toasts added; first-run shows all 3 steps; D12 default-player actions and row menu added; D4 collapse and tab hints; collision, disk-full, per-IP and ETag-change screen added; undo snackbar; accent placeholder annotated.
 - Threat model: T5 reassigned to #15 (MOTW); added T18 to T27 (argument injection, helper swap, redirects and TLS, secrets at rest, Windows path tricks, stream token and DNS rebinding, extension spoofing, signing key, Android, project supply chain); attacker model clarified.
 - Not done (minor): sort and selection states on the table, torrent add dialog and tab contents, a11y roles in the wireframe markup.
+
+## Second review round
+
+Reviewer's remaining majors: state matrix, D12 not an interaction, threat-model mitigations only in the doc. Addressed: every screen's four states now differ or say "not applicable"; rendered right-click menu and torrent Play action (D12); Add dialog Start disabled while loading or on error; Close = quit setting. Threat-model acceptance lines were written into issues.json and the live bodies of #7, #14, #15, #17, #20, #23, #24, #25, #27, #30, #32, #34, #36.
