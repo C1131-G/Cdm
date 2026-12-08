@@ -212,3 +212,161 @@ async fn records_requests() {
     assert_eq!(log[0].range.as_deref(), Some("bytes=0-0"));
     assert_eq!(log[0].accept_encoding.as_deref(), Some("identity"));
 }
+
+#[tokio::test]
+async fn shared_throttle_limits_all_connections_together() {
+    let s = TestServer::start(Config::new(100_000).shared_throttle(100_000)).await;
+    let start = Instant::now();
+    let a = tokio::spawn({
+        let u = s.url();
+        async move {
+            client()
+                .get(u)
+                .send()
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap()
+                .len()
+        }
+    });
+    let b = tokio::spawn({
+        let u = s.url();
+        async move {
+            client()
+                .get(u)
+                .send()
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap()
+                .len()
+        }
+    });
+    assert_eq!(a.await.unwrap() + b.await.unwrap(), 200_000);
+    let took = start.elapsed();
+    assert!(took >= Duration::from_millis(1700), "too fast: {took:?}");
+    assert!(took < Duration::from_secs(4), "too slow: {took:?}");
+}
+
+#[tokio::test]
+async fn flaky_server_fails_some_requests_deterministically() {
+    let s = TestServer::start(Config::new(20_000).flaky(0.5, 7)).await;
+    let (mut ok, mut bad) = (0, 0);
+    for _ in 0..30 {
+        match client().get(s.url()).send().await {
+            Ok(r) if r.status() == 200 => match r.bytes().await {
+                Ok(b) if b.len() == 20_000 => ok += 1,
+                _ => bad += 1,
+            },
+            _ => bad += 1,
+        }
+    }
+    assert!(ok > 3 && bad > 3, "ok={ok} bad={bad}");
+}
+
+#[tokio::test]
+async fn fail_first_answers_status_with_retry_after() {
+    let s = TestServer::start(Config::new(10).fail_first(2, 503, Some(1))).await;
+    for _ in 0..2 {
+        let r = client().get(s.url()).send().await.unwrap();
+        assert_eq!(r.status(), 503);
+        assert_eq!(r.headers()["retry-after"], "1");
+    }
+    assert_eq!(client().get(s.url()).send().await.unwrap().status(), 200);
+}
+
+#[tokio::test]
+async fn required_headers_gate_access() {
+    let s = TestServer::start(
+        Config::new(10)
+            .require_header("Cookie", "session=abc")
+            .require_header("Authorization", "Basic dTpw"),
+    )
+    .await;
+    let r = client().get(s.url()).send().await.unwrap();
+    assert_eq!(
+        r.status(),
+        401,
+        "authorization is checked first or cookie 403"
+    );
+    let r = client()
+        .get(s.url())
+        .header("Authorization", "Basic dTpw")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 403, "cookie missing");
+    let r = client()
+        .get(s.url())
+        .header("Authorization", "Basic dTpw")
+        .header("Cookie", "session=abc")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+}
+
+#[tokio::test]
+async fn stale_if_range_returns_full_body() {
+    let s = TestServer::start(Config::new(1_000)).await;
+    let r = client()
+        .get(s.url())
+        .header("Range", "bytes=10-19")
+        .header("If-Range", "\"v1\"")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 206);
+    let r = client()
+        .get(s.url())
+        .header("Range", "bytes=10-19")
+        .header("If-Range", "\"old\"")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.bytes().await.unwrap().len(), 1_000);
+}
+
+#[tokio::test]
+async fn redirect_target_can_be_absolute() {
+    let other = TestServer::start(Config::new(5)).await;
+    let s = TestServer::start(Config::new(5).redirect_target(&other.url())).await;
+    let c = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let r = c.get(s.url_for("/redirect")).send().await.unwrap();
+    assert_eq!(r.headers()["location"].to_str().unwrap(), other.url());
+}
+
+#[tokio::test]
+async fn records_headers_and_peak_connections() {
+    let s = TestServer::start(Config::new(60_000).throttle(60_000)).await;
+    let c = client();
+    let a = tokio::spawn({
+        let (c, u) = (c.clone(), s.url());
+        async move {
+            c.get(u)
+                .header("X-Test", "1")
+                .send()
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap()
+        }
+    });
+    let b = tokio::spawn({
+        let (c, u) = (c.clone(), s.url());
+        async move { c.get(u).send().await.unwrap().bytes().await.unwrap() }
+    });
+    a.await.unwrap();
+    b.await.unwrap();
+    assert!(s.peak_connections() >= 2);
+    assert!(s.requests().iter().any(|r| r.header("x-test") == Some("1")));
+}
