@@ -1,0 +1,21 @@
+[package]
+name = "cdm-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+librqbit-core = { version = "=9.1.0", features = ["sha1-ring"] }
+
+[[bin]]
+name = "torrent_metainfo"
+path = "fuzz_targets/torrent_metainfo.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

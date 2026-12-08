@@ -1,10 +1,90 @@
 //! The wire contract: versioned requests, replies and events. Plain data, serde-friendly, no UI.
 
+use core_torrent::TorrentInfo;
 use core_types::{AfterQueue, Priority, TaskId, TaskState};
 use serde::{Deserialize, Serialize};
 
 /// Version of this contract. A request carrying any other value is refused.
 pub const API_VERSION: u32 = 1;
+
+/// Versioned torrent command envelope, handled by the same core engine boundary.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TorrentRequest {
+    pub version: u32,
+    pub command: TorrentCommand,
+}
+
+impl TorrentRequest {
+    pub fn new(command: TorrentCommand) -> Self {
+        Self {
+            version: API_VERSION,
+            command,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TorrentSourceSpec {
+    Magnet { uri: String },
+    Url { url: String },
+    File { path: String },
+    Bytes { data: Vec<u8> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TorrentCommand {
+    Add {
+        source: TorrentSourceSpec,
+        #[serde(default)]
+        output_dir: Option<String>,
+        #[serde(default)]
+        only_files: Option<Vec<usize>>,
+        #[serde(default)]
+        overwrite: bool,
+        #[serde(default)]
+        download_limit_bps: Option<u32>,
+        #[serde(default)]
+        seed_ratio: Option<f64>,
+        #[serde(default)]
+        seed_for_secs: Option<u64>,
+        #[serde(default)]
+        initial_peers: Vec<String>,
+    },
+    SelectFiles {
+        id: usize,
+        files: Vec<usize>,
+    },
+    Pause {
+        id: usize,
+    },
+    Resume {
+        id: usize,
+    },
+    Remove {
+        id: usize,
+        #[serde(default)]
+        delete_files: bool,
+    },
+    List,
+    Get {
+        id: usize,
+    },
+    SetSharedLimits {
+        download_bps: Option<u32>,
+        upload_bps: Option<u32>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TorrentReply {
+    Added { torrent: TorrentInfo },
+    Torrent { torrent: TorrentInfo },
+    Torrents { torrents: Vec<TorrentInfo> },
+    Ok,
+}
 
 /// A command and the contract version the caller was written against.
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -8,9 +8,11 @@ pub mod api;
 pub mod engine;
 pub mod power;
 pub mod scheduler;
+pub mod torrent;
 
 pub use api::*;
 pub use engine::{Engine, EngineConfig, EventStream};
+pub use torrent::TorrentApi;
 
 /// Crate name, used by the smoke test.
 pub const CRATE: &str = "core-api";

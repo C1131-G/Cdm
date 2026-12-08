@@ -44,3 +44,12 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - run: cargo llvm-cov -p core_http --test planner --ignore-filename-regex "(lib\.rs|testserver|tests[\/]|downloader|limiter|net\.rs|sanitize|state\.rs|checksum)" --fail-uncovered-lines 0
+
+  torrent-fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-fuzz --locked
+      - run: cargo fuzz run torrent_metainfo -- -max_total_time=20

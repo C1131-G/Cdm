@@ -27,6 +27,6 @@ CI (`.github/workflows/ci.yml`) runs the same commands on Windows for every push
 | `crates/host-native` | Native messaging host for the browser extension |
 | `crates/testserver` | Deterministic HTTP test server for engine tests ([README](crates/testserver/README.md)) |
 | `design/wireframes.html` | Desktop and Android wireframes (open in a browser) |
-| `docs/` | Threat model, torrent spike, ADRs |
+| `docs/` | Threat model, torrent network privacy notice, spike, ADRs |
 
-Security: see [SECURITY.md](SECURITY.md). License: MIT, see [docs/adr/0001-license.md](docs/adr/0001-license.md).
+Security: see [SECURITY.md](SECURITY.md) and the [torrent network privacy notice](docs/torrent-network-privacy.md). License: MIT, see [docs/adr/0001-license.md](docs/adr/0001-license.md).

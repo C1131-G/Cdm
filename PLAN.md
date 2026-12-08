@@ -1,7 +1,7 @@
 # Cdm: Download Manager, the Complete Plan
 
 One document: goals, decisions, architecture, every phase with its GitHub issues, risks and what is still open.
-Repo: https://github.com/C1131-G/Cdm  |  Issues: #1 to #45  |  Date: 2026-12-08  |  Status: planning done, build not started.
+Repo: https://github.com/C1131-G/Cdm  |  Issues: #1 to #45  |  Date: 2026-12-08  |  Status: M0-M3 complete.
 Replaces `Download-Manager-Plan.md` (v1) and the earlier PLAN.md draft.
 
 ---

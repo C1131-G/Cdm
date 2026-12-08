@@ -7,3 +7,15 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+core_torrent = { path = "../core-torrent" }
+tokio = { workspace = true, features = ["fs"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
+thiserror = "2"
+mime_guess = "2"
+
+[dev-dependencies]
+reqwest = { workspace = true }
+tokio = { workspace = true }

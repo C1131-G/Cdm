@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+exclude = ["vendor/librqbit-utp"]
+
+[patch.crates-io]
+# Upstream 0.7.0 requires ringbuf 0.4, affected by RUSTSEC-2026-0293.
+librqbit-utp = { path = "vendor/librqbit-utp" }
 
 [workspace.package]
 version = "0.0.1"
