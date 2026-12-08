@@ -9,11 +9,14 @@ publish = false
 workspace = true
 
 [dependencies]
+tokio = { workspace = true }
 reqwest = { workspace = true }
+fs4 = "1"
 thiserror = "2"
 url = "2"
 
 [dev-dependencies]
 proptest = "1"
+tempfile = "3"
 testserver = { path = "../testserver" }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

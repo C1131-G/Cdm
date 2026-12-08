@@ -1,18 +1,20 @@
-//! HTTP engine: probe (issue #7) and range planner (issue #8).
+//! HTTP engine: probe, range planner, limiter, sanitation, network options, downloader.
 
+pub mod limiter;
+pub mod net;
 pub mod planner;
+pub mod sanitize;
 
 use std::net::IpAddr;
 
 use reqwest::header::{
-    HeaderMap, ACCEPT_ENCODING, ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
-    ETAG, LAST_MODIFIED, RANGE,
+    HeaderMap, ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, ETAG,
+    LAST_MODIFIED,
 };
-use reqwest::redirect::Policy;
-use reqwest::{Client, Response, StatusCode};
+use reqwest::{Client, Method, StatusCode};
 use url::Url;
 
-const MAX_REDIRECTS: usize = 10;
+use net::{FetchError, NetOptions};
 
 /// What the probe learned about a URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +29,7 @@ pub struct Probe {
     pub etag: Option<String>,
     /// `Last-Modified` validator.
     pub last_modified: Option<String>,
-    /// Suggested file name (unsanitised apart from stripping directories; see issue #15).
+    /// Suggested file name (directories stripped; full sanitation is in [`sanitize`]).
     pub filename: String,
     /// Things the user should be told about.
     pub warnings: Vec<Warning>,
@@ -52,9 +54,9 @@ pub enum ProbeError {
     /// The server answered with an error status.
     #[error("server answered HTTP {0}")]
     Status(u16),
-    /// Network or protocol error.
-    #[error("request failed: {0}")]
-    Request(#[from] reqwest::Error),
+    /// Sending failed.
+    #[error(transparent)]
+    Fetch(#[from] FetchError),
 }
 
 /// Why a redirect was refused.
@@ -80,26 +82,13 @@ pub fn check_redirect(from: &Url, to: &Url) -> Result<(), RedirectError> {
     Ok(())
 }
 
-/// A client with the redirect policy the engine requires.
+/// A client with default options (direct connection, redirects handled by [`net::send`]).
 pub fn probe_client() -> Client {
-    let policy = Policy::custom(|attempt| {
-        if attempt.previous().len() >= MAX_REDIRECTS {
-            return attempt.error("too many redirects");
-        }
-        let from = attempt.previous().last().cloned();
-        match from {
-            Some(from) => match check_redirect(&from, attempt.url()) {
-                Ok(()) => attempt.follow(),
-                Err(e) => attempt.error(e),
-            },
-            None => attempt.follow(),
-        }
-    });
-    Client::builder()
-        .redirect(policy)
-        .no_proxy()
-        .build()
-        .expect("static client configuration is valid")
+    net::build_client(&NetOptions {
+        proxy: net::ProxyConfig::Direct,
+        ..Default::default()
+    })
+    .expect("default client configuration is valid")
 }
 
 /// Extract a file name from a `Content-Disposition` value. Directory parts are stripped.
@@ -189,61 +178,70 @@ fn content_range_total(h: &HeaderMap) -> Option<u64> {
         .ok()
 }
 
-async fn ranged_get(client: &Client, url: &Url) -> Result<Response, ProbeError> {
-    Ok(client
-        .get(url.clone())
-        .header(ACCEPT_ENCODING, "identity")
-        .header(RANGE, "bytes=0-0")
-        .send()
-        .await?)
+/// Find out what the server offers for `url`, with default network options.
+pub async fn probe(client: &Client, url: &str) -> Result<Probe, ProbeError> {
+    probe_with(client, &NetOptions::default(), url).await
 }
 
 /// Find out what the server offers for `url`.
 ///
 /// Sends `HEAD`; if that fails, a `GET` with `Range: bytes=0-0`. When the server only
 /// claims range support, a ranged `GET` confirms it. Never requests compression.
-pub async fn probe(client: &Client, url: &str) -> Result<Probe, ProbeError> {
+pub async fn probe_with(
+    client: &Client,
+    opts: &NetOptions,
+    url: &str,
+) -> Result<Probe, ProbeError> {
     let url = Url::parse(url)?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(ProbeError::UnsupportedScheme(url.scheme().to_string()));
     }
+    let range0 = [("Range", "bytes=0-0".to_string())];
 
-    let head = client
-        .head(url.clone())
-        .header(ACCEPT_ENCODING, "identity")
-        .send()
+    let head = net::send(client, opts, Method::HEAD, &url, &url, &[])
         .await
         .ok()
-        .filter(|r| r.status().is_success());
+        .filter(|(r, _)| r.status().is_success());
 
-    let (resp, mut size, mut accepts_ranges, was_get) = match head {
-        Some(r) => {
+    let (headers, final_url, mut size, mut accepts_ranges, was_get) = match head {
+        Some((r, u)) => {
             let claims = header_string(r.headers(), ACCEPT_RANGES)
                 .is_some_and(|v| v.to_ascii_lowercase().contains("bytes"));
-            let size = content_length(r.headers());
-            (r, size, claims, false)
+            (
+                r.headers().clone(),
+                u,
+                content_length(r.headers()),
+                claims,
+                false,
+            )
         }
         None => {
-            let r = ranged_get(client, &url).await?;
+            let (r, u) = net::send(client, opts, Method::GET, &url, &url, &range0).await?;
             let status = r.status();
             if status == StatusCode::PARTIAL_CONTENT {
-                let size = content_range_total(r.headers());
-                (r, size, true, true)
+                (
+                    r.headers().clone(),
+                    u,
+                    content_range_total(r.headers()),
+                    true,
+                    true,
+                )
             } else if status.is_success() {
-                let size = content_length(r.headers());
-                (r, size, false, true)
+                (
+                    r.headers().clone(),
+                    u,
+                    content_length(r.headers()),
+                    false,
+                    true,
+                )
             } else {
                 return Err(ProbeError::Status(status.as_u16()));
             }
         }
     };
 
-    let final_url = resp.url().clone();
-    let headers = resp.headers().clone();
-    drop(resp);
-
     if accepts_ranges && !was_get {
-        let r = ranged_get(client, &final_url).await?;
+        let (r, _) = net::send(client, opts, Method::GET, &final_url, &url, &range0).await?;
         if r.status() == StatusCode::PARTIAL_CONTENT {
             size = size.or_else(|| content_range_total(r.headers()));
         } else {
