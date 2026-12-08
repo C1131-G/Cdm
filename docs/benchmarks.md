@@ -19,7 +19,11 @@ Measured on the development machine (Windows, loopback, release build).
 ## Reading the numbers
 
 - When servers cap each connection, one stream gets a tenth of the line and the engine gets
-  89 to 97% of it. CI enforces 90% on the 20 MB/s case (`engine_saturates_a_throttled_line`).
+  roughly 88 to 97% of it, depending on the run. The spread comes from the controller having to
+  decide, over noisy 50 ms samples, whether the 9th or 10th connection still adds throughput.
+  CI enforces 90% in a release build on a line the default 8 connections can fill
+  (`engine_saturates_a_throttled_line`, 20 MB/s line, 3 MB/s per connection). Growing past the
+  starting count is tested for speed-up, not for the last 10% (`grows_when_each_connection_is_throttled`).
 - The 50 MB/s case sits just under 90%. At that rate the test server, the client and the
   controller's 50 ms measurements all share one machine, so the last few percent are noise and
   ramp-up. Real lines will differ.

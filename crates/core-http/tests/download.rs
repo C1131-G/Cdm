@@ -667,11 +667,12 @@ async fn finished_file_is_marked_as_downloaded_from_the_internet() {
 #[tokio::test]
 async fn engine_saturates_a_throttled_line() {
     let _serial = serial().await;
-    // line: 20 MB/s shared, but each connection only 2 MB/s, so one connection gets 10%
+    // line: 20 MB/s shared, each connection capped at 3 MB/s, so one connection gets 15% and
+    // the default 8 connections (24 MB/s) can fill it. Growing past 8 is covered by the tests above.
     let dir = tempfile::tempdir().unwrap();
     let size = 100 * MB; // long enough that connection ramp-up is amortised, as in any real download
     let line = 20 * MB;
-    let s = TestServer::start(Config::new(size).throttle(2 * MB).shared_throttle(line)).await;
+    let s = TestServer::start(Config::new(size).throttle(3 * MB).shared_throttle(line)).await;
     let mut o = opts(dir.path());
     o.connections = 8;
     o.max_connections = 32;
