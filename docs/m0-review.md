@@ -32,3 +32,7 @@ Reviewer's remaining majors: state matrix, D12 not an interaction, threat-model 
 
 Wireframes: APPROVE. Threat model: APPROVE. SECURITY.md: APPROVE. No blockers or majors remain.
 Non-blocking, tracked for later milestones: acceptance lines for T26 (#41, #43, #44) and T14 (#31 fuzz target and size limits); wireframe minors (row menu in states without rows, sort and selection states, torrent add dialog, accessibility roles).
+
+## Owner approval
+
+2026-12-08: the owner replied "Approved" for the M0 deliverables, including the wireframes (#3), SECURITY.md and threat model (#5), and the MIT decision (#6).
