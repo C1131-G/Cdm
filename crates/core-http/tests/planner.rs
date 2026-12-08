@@ -235,3 +235,20 @@ proptest! {
         prop_assert_eq!(total, size);
     }
 }
+
+#[test]
+fn restore_rebuilds_progress_and_rejects_bad_tilings() {
+    let mut p = Planner::restore(100, &[(0, 40, 40), (40, 100, 70)]).expect("valid");
+    p.check();
+    assert_eq!(p.remaining(), 30);
+    let w = p.next_work().expect("the unfinished range resumes");
+    assert_eq!((w.start, w.end), (70, 100));
+
+    // gap, overlap, empty range, position outside the range, and short coverage
+    assert!(Planner::restore(100, &[(0, 40, 0), (50, 100, 50)]).is_none());
+    assert!(Planner::restore(100, &[(0, 60, 0), (40, 100, 40)]).is_none());
+    assert!(Planner::restore(100, &[(0, 0, 0), (0, 100, 0)]).is_none());
+    assert!(Planner::restore(100, &[(0, 100, 101)]).is_none());
+    assert!(Planner::restore(100, &[(10, 100, 10)]).is_none());
+    assert!(Planner::restore(100, &[(0, 90, 0)]).is_none());
+}

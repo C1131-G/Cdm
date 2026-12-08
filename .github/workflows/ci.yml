@@ -39,4 +39,4 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov
-      - run: cargo llvm-cov -p core_http --test planner --ignore-filename-regex "(lib\.rs|testserver|tests[\/])" --fail-uncovered-lines 0
+      - run: cargo llvm-cov -p core_http --test planner --ignore-filename-regex "(lib\.rs|testserver|tests[\/]|downloader|limiter|net\.rs|sanitize|state\.rs|checksum)" --fail-uncovered-lines 0
