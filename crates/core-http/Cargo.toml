@@ -7,3 +7,12 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+reqwest = { workspace = true }
+thiserror = "2"
+url = "2"
+
+[dev-dependencies]
+testserver = { path = "../testserver" }
+tokio = { workspace = true }

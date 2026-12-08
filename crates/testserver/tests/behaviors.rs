@@ -148,3 +148,67 @@ async fn counts_requests() {
     client().head(s.url()).send().await.unwrap();
     assert_eq!(s.request_count(), 2);
 }
+
+#[tokio::test]
+async fn head_can_be_blocked() {
+    let s = TestServer::start(Config::new(10).block_head()).await;
+    assert_eq!(client().head(s.url()).send().await.unwrap().status(), 405);
+    assert_eq!(client().get(s.url()).send().await.unwrap().status(), 200);
+}
+
+#[tokio::test]
+async fn redirect_and_missing_paths() {
+    let s = TestServer::start(Config::new(10)).await;
+    let c = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let r = c.get(s.url_for("/redirect")).send().await.unwrap();
+    assert_eq!(r.status(), 302);
+    assert_eq!(r.headers()["location"], "/file.bin");
+    assert_eq!(
+        client()
+            .get(s.url_for("/missing"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+}
+
+#[tokio::test]
+async fn sends_content_disposition_and_hides_size() {
+    let s = TestServer::start(
+        Config::new(10)
+            .content_disposition("attachment; filename=\"a.zip\"")
+            .unknown_size(),
+    )
+    .await;
+    let r = client().get(s.url()).send().await.unwrap();
+    assert_eq!(
+        r.headers()["content-disposition"],
+        "attachment; filename=\"a.zip\""
+    );
+    assert!(r.headers().get("content-length").is_none());
+    assert!(r.headers().get("accept-ranges").is_none());
+    assert_eq!(r.bytes().await.unwrap().len(), 10);
+}
+
+#[tokio::test]
+async fn records_requests() {
+    let s = TestServer::start(Config::new(10)).await;
+    client()
+        .get(s.url())
+        .header("Range", "bytes=0-0")
+        .header("Accept-Encoding", "identity")
+        .send()
+        .await
+        .unwrap();
+    let log = s.requests();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].method, "GET");
+    assert_eq!(log[0].range.as_deref(), Some("bytes=0-0"));
+    assert_eq!(log[0].accept_encoding.as_deref(), Some("identity"));
+}

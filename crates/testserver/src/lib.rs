@@ -27,6 +27,10 @@ pub struct Config {
     etag_change_after: Option<usize>,
     expire_after: Option<Duration>,
     per_ip_cap: Option<usize>,
+    block_head: bool,
+    lie_about_ranges: bool,
+    disposition: Option<String>,
+    unknown_size: bool,
 }
 
 impl Config {
@@ -40,6 +44,10 @@ impl Config {
             etag_change_after: None,
             expire_after: None,
             per_ip_cap: None,
+            block_head: false,
+            lie_about_ranges: false,
+            disposition: None,
+            unknown_size: false,
         }
     }
     /// Ignore `Range` headers and do not advertise `Accept-Ranges`.
@@ -67,6 +75,27 @@ impl Config {
         self.expire_after = Some(after);
         self
     }
+    /// Advertise `Accept-Ranges: bytes` but answer every `Range` request with `200` and the full body.
+    pub fn lie_about_ranges(mut self) -> Self {
+        self.lie_about_ranges = true;
+        self
+    }
+    /// Answer `HEAD` with 405 (GET still works).
+    pub fn block_head(mut self) -> Self {
+        self.block_head = true;
+        self
+    }
+    /// Send `Content-Disposition: <value>` on every file response.
+    pub fn content_disposition(mut self, value: &str) -> Self {
+        self.disposition = Some(value.to_string());
+        self
+    }
+    /// Omit `Content-Length` and `Accept-Ranges`; ignore `Range`.
+    pub fn unknown_size(mut self) -> Self {
+        self.unknown_size = true;
+        self.accept_ranges = false;
+        self
+    }
     /// Answer 429 when an IP already has `cap` requests in flight.
     pub fn per_ip_cap(mut self, cap: usize) -> Self {
         self.per_ip_cap = Some(cap);
@@ -74,7 +103,21 @@ impl Config {
     }
 }
 
+/// What the server saw for one request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequestRecord {
+    /// HTTP method.
+    pub method: String,
+    /// Request path.
+    pub path: String,
+    /// `Range` header, if any.
+    pub range: Option<String>,
+    /// `Accept-Encoding` header, if any.
+    pub accept_encoding: Option<String>,
+}
+
 struct State {
+    log: Mutex<Vec<RequestRecord>>,
     config: Config,
     started: Instant,
     requests: AtomicUsize,
@@ -94,6 +137,7 @@ impl TestServer {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let addr = listener.local_addr().expect("addr");
         let state = Arc::new(State {
+            log: Mutex::new(Vec::new()),
             config,
             started: Instant::now(),
             requests: AtomicUsize::new(0),
@@ -114,6 +158,16 @@ impl TestServer {
     /// URL of the served file.
     pub fn url(&self) -> String {
         format!("http://{}/file.bin", self.addr)
+    }
+
+    /// URL of another path on this server (`/redirect` redirects to the file, `/missing` is 404).
+    pub fn url_for(&self, path: &str) -> String {
+        format!("http://{}{}", self.addr, path)
+    }
+
+    /// Every request received so far, oldest first.
+    pub fn requests(&self) -> Vec<RequestRecord> {
+        self.state.log.lock().unwrap().clone()
     }
 
     /// Requests received so far (HEAD and GET).
@@ -161,8 +215,11 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
     let mut reader = BufReader::new(read);
     let mut line = String::new();
     reader.read_line(&mut line).await?;
-    let method = line.split_whitespace().next().unwrap_or("").to_string();
+    let mut parts = line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("/").to_string();
     let mut range = None;
+    let mut accept_encoding = None;
     loop {
         let mut h = String::new();
         if reader.read_line(&mut h).await? == 0 || h == "\r\n" || h == "\n" {
@@ -171,6 +228,8 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
         if let Some((k, v)) = h.split_once(':') {
             if k.eq_ignore_ascii_case("range") {
                 range = Some(v.trim().to_string());
+            } else if k.eq_ignore_ascii_case("accept-encoding") {
+                accept_encoding = Some(v.trim().to_string());
             }
         }
     }
@@ -178,6 +237,27 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
 
     let n = st.requests.fetch_add(1, Ordering::SeqCst);
     let cfg = &st.config;
+    st.log.lock().unwrap().push(RequestRecord {
+        method: method.clone(),
+        path: path.clone(),
+        range: range.clone(),
+        accept_encoding,
+    });
+    if path == "/redirect" {
+        let h = "HTTP/1.1 302 Found
+Location: /file.bin
+Content-Length: 0
+Connection: close
+
+";
+        return sock.write_all(h.as_bytes()).await;
+    }
+    if path == "/missing" {
+        return status_only(&mut sock, 404, "Not Found").await;
+    }
+    if method == "HEAD" && cfg.block_head {
+        return status_only(&mut sock, 405, "Method Not Allowed").await;
+    }
 
     if let Some(after) = cfg.expire_after {
         if st.started.elapsed() >= after {
@@ -206,7 +286,9 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
     let size = cfg.size;
     let mut head = String::new();
     let (start, end);
-    match range.as_deref().filter(|_| cfg.accept_ranges) {
+    match range
+        .as_deref()
+        .filter(|_| cfg.accept_ranges && !cfg.lie_about_ranges) {
         Some(r) => match parse_range(r, size) {
             Some((s, e)) => {
                 (start, end) = (s, e);
@@ -230,8 +312,27 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
         head.push_str("Accept-Ranges: bytes\r\n");
     }
     head.push_str(&format!(
-        "ETag: {etag}\r\nContent-Type: application/octet-stream\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
+        "ETag: {etag}
+Content-Type: application/octet-stream
+"
     ));
+    if !cfg.unknown_size {
+        head.push_str(&format!(
+            "Content-Length: {len}
+"
+        ));
+    }
+    if let Some(d) = &cfg.disposition {
+        head.push_str(&format!(
+            "Content-Disposition: {d}
+"
+        ));
+    }
+    head.push_str(
+        "Connection: close
+
+",
+    );
     sock.write_all(head.as_bytes()).await?;
     if method == "HEAD" {
         return Ok(());

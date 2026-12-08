@@ -82,6 +82,13 @@ version = "0.0.1"
 [[package]]
 name = "core_http"
 version = "0.0.1"
+dependencies = [
+ "reqwest",
+ "testserver",
+ "thiserror",
+ "tokio",
+ "url",
+]
 
 [[package]]
 name = "core_media"
