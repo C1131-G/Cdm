@@ -1,9 +1,12 @@
 //! HTTP engine: probe, range planner, limiter, sanitation, network options, downloader.
 
+pub mod checksum;
+pub mod downloader;
 pub mod limiter;
 pub mod net;
 pub mod planner;
 pub mod sanitize;
+pub mod state;
 
 use std::net::IpAddr;
 

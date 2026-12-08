@@ -101,6 +101,31 @@ impl Planner {
         p
     }
 
+    /// Rebuild a planner from saved `(start, end, pos)` triples. Ranges with `pos == end` are
+    /// done; everything else is pending and resumes at `pos`. Returns `None` unless the triples
+    /// tile `[0, size)` exactly with `start <= pos <= end`.
+    pub fn restore(size: u64, saved: &[(u64, u64, u64)]) -> Option<Self> {
+        let mut p = Self {
+            size,
+            segs: Vec::new(),
+            next_id: 0,
+        };
+        let mut at = 0;
+        for &(start, end, pos) in saved {
+            if start != at || start >= end || pos < start || pos > end {
+                return None;
+            }
+            let state = if pos == end {
+                RangeState::Done
+            } else {
+                RangeState::Pending
+            };
+            p.push(start, end, pos, state);
+            at = end;
+        }
+        (at == size).then_some(p)
+    }
+
     fn push(&mut self, start: u64, end: u64, pos: u64, state: RangeState) -> usize {
         let id = RangeId(self.next_id);
         self.next_id += 1;

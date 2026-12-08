@@ -40,6 +40,7 @@ pub struct Config {
     unknown_size: bool,
     flaky: Option<(f64, u64)>,
     fail_first: Option<(usize, u16, Option<u64>)>,
+    fail_ranged: Option<(usize, u16, Option<u64>)>,
     require: Vec<(String, String)>,
     redirect_target: Option<String>,
 }
@@ -62,6 +63,7 @@ impl Config {
             unknown_size: false,
             flaky: None,
             fail_first: None,
+            fail_ranged: None,
             require: Vec::new(),
             redirect_target: None,
         }
@@ -133,6 +135,11 @@ impl Config {
         self.fail_first = Some((n, status, retry_after_secs));
         self
     }
+    /// The first `n` `GET` requests whose `Range` is not the probe's `bytes=0-0` answer `status`.
+    pub fn fail_ranged(mut self, n: usize, status: u16, retry_after_secs: Option<u64>) -> Self {
+        self.fail_ranged = Some((n, status, retry_after_secs));
+        self
+    }
     /// Require a request header (name is case-insensitive, value must match exactly).
     /// Missing or wrong: `401` for `authorization`, otherwise `403`.
     pub fn require_header(mut self, name: &str, value: &str) -> Self {
@@ -179,6 +186,7 @@ struct State {
     started: Instant,
     requests: AtomicUsize,
     in_flight: Mutex<HashMap<IpAddr, usize>>,
+    ranged_failures: AtomicUsize,
     connections: AtomicUsize,
     peak_connections: AtomicUsize,
     shared_next: Mutex<Option<tokio::time::Instant>>,
@@ -227,6 +235,7 @@ impl TestServer {
             started: Instant::now(),
             requests: AtomicUsize::new(0),
             in_flight: Mutex::new(Default::default()),
+            ranged_failures: AtomicUsize::new(0),
             connections: AtomicUsize::new(0),
             peak_connections: AtomicUsize::new(0),
             shared_next: Mutex::new(None),
@@ -411,6 +420,15 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
             return respond(&mut sock, status, "Injected Failure", &extra).await;
         }
     }
+    if let Some((count, status, retry)) = cfg.fail_ranged {
+        let ranged = method == "GET" && range.as_deref().is_some_and(|r| r != "bytes=0-0");
+        if ranged && st.ranged_failures.fetch_add(1, Ordering::SeqCst) < count {
+            let extra: Vec<(&str, String)> = retry
+                .map(|s| vec![("Retry-After", s.to_string())])
+                .unwrap_or_default();
+            return respond(&mut sock, status, "Injected Failure", &extra).await;
+        }
+    }
     let admitted = {
         let mut m = st.in_flight.lock().unwrap();
         let cur = m.entry(ip).or_insert(0);
@@ -500,6 +518,7 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
         .drop_at
         .or(flaky_drop_at.map(|f| ((len as f64) * f) as u64));
     let mut sent = 0u64;
+    let began = tokio::time::Instant::now();
     while sent < len {
         let mut n = chunk.min(len - sent);
         if let Some(d) = drop_at {
@@ -515,7 +534,10 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
             shared_pace(&st, bps, n).await;
         }
         if let Some(bps) = cfg.throttle_bps {
-            tokio::time::sleep(Duration::from_secs_f64(n as f64 / bps as f64)).await;
+            // Pace against the schedule, not per chunk, so generation time and timer
+            // granularity do not slow the connection below its configured rate.
+            tokio::time::sleep_until(began + Duration::from_secs_f64(sent as f64 / bps as f64))
+                .await;
         }
     }
     sock.shutdown().await

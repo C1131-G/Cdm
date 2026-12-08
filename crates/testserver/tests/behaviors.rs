@@ -370,3 +370,32 @@ async fn records_headers_and_peak_connections() {
     assert!(s.peak_connections() >= 2);
     assert!(s.requests().iter().any(|r| r.header("x-test") == Some("1")));
 }
+
+#[tokio::test]
+async fn fail_ranged_spares_the_probe_but_fails_range_requests() {
+    let s = TestServer::start(Config::new(1000).fail_ranged(2, 503, Some(1))).await;
+    let probe = client()
+        .get(s.url())
+        .header("Range", "bytes=0-0")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(probe.status(), 206);
+    for _ in 0..2 {
+        let r = client()
+            .get(s.url())
+            .header("Range", "bytes=10-99")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 503);
+        assert_eq!(r.headers()["retry-after"], "1");
+    }
+    let ok = client()
+        .get(s.url())
+        .header("Range", "bytes=10-99")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ok.status(), 206);
+}
