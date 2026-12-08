@@ -1,0 +1,138 @@
+//! Tests of the test server itself: one per configurable behavior.
+
+use std::time::{Duration, Instant};
+use testserver::{body_byte, Config, TestServer};
+
+fn client() -> reqwest::Client {
+    reqwest::Client::builder().no_proxy().build().unwrap()
+}
+
+fn expected(range: std::ops::Range<usize>) -> Vec<u8> {
+    range.map(|i| body_byte(i as u64)).collect()
+}
+
+#[tokio::test]
+async fn serves_full_body_with_headers() {
+    let s = TestServer::start(Config::new(10_000)).await;
+    let r = client().get(s.url()).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["accept-ranges"], "bytes");
+    assert_eq!(r.headers()["etag"], "\"v1\"");
+    assert_eq!(r.bytes().await.unwrap().to_vec(), expected(0..10_000));
+}
+
+#[tokio::test]
+async fn head_returns_size_without_body() {
+    let s = TestServer::start(Config::new(5_000)).await;
+    let r = client().head(s.url()).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["content-length"], "5000");
+}
+
+#[tokio::test]
+async fn serves_byte_ranges() {
+    let s = TestServer::start(Config::new(10_000)).await;
+    let r = client()
+        .get(s.url())
+        .header("Range", "bytes=100-199")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 206);
+    assert_eq!(r.headers()["content-range"], "bytes 100-199/10000");
+    assert_eq!(r.bytes().await.unwrap().to_vec(), expected(100..200));
+
+    let r = client()
+        .get(s.url())
+        .header("Range", "bytes=9990-")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 206);
+    assert_eq!(r.bytes().await.unwrap().to_vec(), expected(9990..10_000));
+}
+
+#[tokio::test]
+async fn unsatisfiable_range_is_416() {
+    let s = TestServer::start(Config::new(100)).await;
+    let r = client()
+        .get(s.url())
+        .header("Range", "bytes=500-600")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 416);
+}
+
+#[tokio::test]
+async fn can_ignore_range_header() {
+    let s = TestServer::start(Config::new(1_000).ignore_ranges()).await;
+    let r = client()
+        .get(s.url())
+        .header("Range", "bytes=10-19")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert!(r.headers().get("accept-ranges").is_none());
+    assert_eq!(r.bytes().await.unwrap().len(), 1_000);
+}
+
+#[tokio::test]
+async fn throttles_to_bytes_per_second() {
+    let s = TestServer::start(Config::new(20_000).throttle(40_000)).await;
+    let start = Instant::now();
+    let body = client().get(s.url()).send().await.unwrap().bytes().await.unwrap();
+    let took = start.elapsed();
+    assert_eq!(body.len(), 20_000);
+    assert!(took >= Duration::from_millis(400), "too fast: {took:?}");
+    assert!(took < Duration::from_secs(3), "too slow: {took:?}");
+}
+
+#[tokio::test]
+async fn drops_connection_at_byte() {
+    let s = TestServer::start(Config::new(10_000).drop_at(4_000)).await;
+    let r = client().get(s.url()).send().await.unwrap();
+    assert!(r.bytes().await.is_err(), "body should be cut short");
+}
+
+#[tokio::test]
+async fn etag_changes_after_n_requests() {
+    let s = TestServer::start(Config::new(100).etag_change_after(2)).await;
+    let etag = |r: reqwest::Response| r.headers()["etag"].to_str().unwrap().to_string();
+    assert_eq!(etag(client().head(s.url()).send().await.unwrap()), "\"v1\"");
+    assert_eq!(etag(client().head(s.url()).send().await.unwrap()), "\"v1\"");
+    assert_eq!(etag(client().head(s.url()).send().await.unwrap()), "\"v2\"");
+}
+
+#[tokio::test]
+async fn url_expires_after_duration() {
+    let s = TestServer::start(Config::new(100).expire_after(Duration::from_millis(300))).await;
+    assert_eq!(client().get(s.url()).send().await.unwrap().status(), 200);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(client().get(s.url()).send().await.unwrap().status(), 403);
+}
+
+#[tokio::test]
+async fn caps_concurrent_connections_per_ip() {
+    let s = TestServer::start(Config::new(200_000).throttle(100_000).per_ip_cap(2)).await;
+    let c = client();
+    let slow = |c: reqwest::Client, u: String| {
+        tokio::spawn(async move { c.get(u).send().await.unwrap().status() })
+    };
+    let a = slow(c.clone(), s.url());
+    let b = slow(c.clone(), s.url());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let third = client().get(s.url()).send().await.unwrap().status();
+    assert_eq!(third, 429);
+    assert_eq!(a.await.unwrap(), 200);
+    assert_eq!(b.await.unwrap(), 200);
+}
+
+#[tokio::test]
+async fn counts_requests() {
+    let s = TestServer::start(Config::new(10)).await;
+    client().get(s.url()).send().await.unwrap();
+    client().head(s.url()).send().await.unwrap();
+    assert_eq!(s.request_count(), 2);
+}
