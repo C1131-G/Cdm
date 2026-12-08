@@ -63,6 +63,13 @@ pub enum Event {
         /// Connections currently allowed.
         connections: usize,
     },
+    /// The file name is settled. `part` is the partial file; its state file sits beside it.
+    Started {
+        /// Final path of the finished file.
+        target: PathBuf,
+        /// Partial file used while downloading.
+        part: PathBuf,
+    },
     /// Human-readable note.
     Log(String),
 }
@@ -927,6 +934,12 @@ pub async fn download(url: &str, opts: Options) -> Result<Outcome, Error> {
     let part = part_path(&target);
     let state_file = state::state_path(&part);
     let dir = target.parent().expect("target has a parent").to_path_buf();
+    if let Some(ev) = &opts.events {
+        ev(Event::Started {
+            target: target.clone(),
+            part: part.clone(),
+        });
+    }
 
     let ranged = probe.accepts_ranges && probe.size.is_some();
     match (probe.size, ranged) {

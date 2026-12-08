@@ -1,12 +1,15 @@
-//! core-api: placeholder, implemented in a later milestone.
+//! core-api: the only way any front end drives the engine (issue #18).
+//!
+//! Send versioned [`api::Command`]s to an [`engine::Engine`], read snapshots with
+//! [`api::Query`], and learn about every change from the [`api::Event`] stream. This crate must
+//! not depend on any UI crate; a test enforces that.
+
+pub mod api;
+pub mod engine;
+pub mod scheduler;
+
+pub use api::*;
+pub use engine::{Engine, EngineConfig, EventStream};
 
 /// Crate name, used by the smoke test.
 pub const CRATE: &str = "core-api";
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_name_is_set() {
-        assert_eq!(super::CRATE, "core-api");
-    }
-}

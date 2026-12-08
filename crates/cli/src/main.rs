@@ -1,14 +1,13 @@
-//! `cdm get <url>`: download a file with the segmented engine.
+//! `cdm get <url>`: download a file. Everything goes through `core-api`: the CLI sends commands
+//! and draws what the event stream reports, exactly as a GUI would.
 
+use core_api::{AddRequest, Command, Engine, EngineConfig, EventKind};
 use core_http::checksum::Checksum;
-use core_http::downloader::{download, Event, OnChanged, Options, Outcome};
-use core_http::limiter::{Limiter, Limits};
-use core_http::net::Secret;
+use core_http::downloader::{OnChanged, Options};
 use core_http::sanitize::Collision;
+use core_types::TaskState;
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::time::Duration;
 
 const USAGE: &str = "\
@@ -35,10 +34,17 @@ fn fail(msg: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-fn parse(args: Vec<String>) -> Result<(String, Options, bool), String> {
+struct Parsed {
+    add: AddRequest,
+    base: Options,
+    quiet: bool,
+}
+
+fn parse(args: Vec<String>) -> Result<Parsed, String> {
     let mut it = args.into_iter();
     let mut url = None;
-    let mut o = Options::default();
+    let mut add = AddRequest::new("", ".");
+    let mut base = Options::default();
     let mut quiet = false;
     let value = |it: &mut std::vec::IntoIter<String>, flag: &str| {
         it.next().ok_or_else(|| format!("{flag} needs a value"))
@@ -49,37 +55,32 @@ fn parse(args: Vec<String>) -> Result<(String, Options, bool), String> {
     };
     while let Some(a) = it.next() {
         match a.as_str() {
-            "-o" | "--output" => o.dest_dir = PathBuf::from(value(&mut it, &a)?),
-            "-n" | "--name" => o.filename = Some(value(&mut it, &a)?),
-            "-c" | "--connections" => o.connections = num(value(&mut it, &a)?, &a)?.max(1) as usize,
+            "-o" | "--output" => add.dest_dir = value(&mut it, &a)?,
+            "-n" | "--name" => add.filename = Some(value(&mut it, &a)?),
+            "-c" | "--connections" => {
+                add.connections = Some(num(value(&mut it, &a)?, &a)?.max(1) as u32)
+            }
             "--max-connections" => {
-                o.max_connections = num(value(&mut it, &a)?, &a)?.max(1) as usize
+                base.max_connections = num(value(&mut it, &a)?, &a)?.max(1) as usize
             }
-            "--no-adaptive" => o.adaptive = false,
-            "--limit" => {
-                let n = num(value(&mut it, &a)?, &a)?;
-                o.limits = Limits {
-                    task: Some(Limiter::new(Some(n))),
-                    global: None,
-                };
-            }
+            "--no-adaptive" => base.adaptive = false,
+            "--limit" => add.limit_bps = Some(num(value(&mut it, &a)?, &a)?),
             "--checksum" => {
                 let v = value(&mut it, &a)?;
-                o.checksum = Some(
+                base.checksum = Some(
                     Checksum::parse(&v).ok_or("bad --checksum, use sha256:<hex> or md5:<hex>")?,
                 );
             }
-            "--mirror" => o.mirrors.push(value(&mut it, &a)?),
+            "--mirror" => base.mirrors.push(value(&mut it, &a)?),
             "-H" | "--header" => {
                 let v = value(&mut it, &a)?;
                 let (n, val) = v.split_once(':').ok_or("--header needs \"Name: value\"")?;
-                o.net
-                    .headers
-                    .push((n.trim().to_string(), Secret::new(val.trim())));
+                add.headers
+                    .push((n.trim().to_string(), val.trim().to_string()));
             }
-            "--cookie" => o.net.cookie = Some(Secret::new(value(&mut it, &a)?)),
+            "--cookie" => add.cookie = Some(value(&mut it, &a)?),
             "--collision" => {
-                o.collision = match value(&mut it, &a)?.as_str() {
+                base.collision = match value(&mut it, &a)?.as_str() {
                     "rename" => Collision::Rename,
                     "overwrite" => Collision::Overwrite,
                     "skip" => Collision::Skip,
@@ -87,9 +88,9 @@ fn parse(args: Vec<String>) -> Result<(String, Options, bool), String> {
                     _ => return Err("--collision: rename | overwrite | skip | ask".into()),
                 }
             }
-            "--restart-if-changed" => o.on_changed = OnChanged::Restart,
+            "--restart-if-changed" => base.on_changed = OnChanged::Restart,
             "--save-interval-ms" => {
-                o.save_interval = Duration::from_millis(num(value(&mut it, &a)?, &a)?.max(10))
+                base.save_interval = Duration::from_millis(num(value(&mut it, &a)?, &a)?.max(10))
             }
             "--quiet" => quiet = true,
             "-h" | "--help" => return Err(String::new()),
@@ -98,7 +99,8 @@ fn parse(args: Vec<String>) -> Result<(String, Options, bool), String> {
             _ => return Err("only one URL at a time".into()),
         }
     }
-    Ok((url.ok_or("missing URL")?, o, quiet))
+    add.url = url.ok_or("missing URL")?;
+    Ok(Parsed { add, base, quiet })
 }
 
 fn human(n: f64) -> String {
@@ -119,7 +121,7 @@ async fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     args.remove(0);
-    let (url, mut opts, quiet) = match parse(args) {
+    let Parsed { add, base, quiet } = match parse(args) {
         Ok(v) => v,
         Err(e) if e.is_empty() => {
             print!("{USAGE}");
@@ -128,55 +130,61 @@ async fn main() -> ExitCode {
         Err(e) => return fail(&e),
     };
 
-    let cancel = opts.cancel.clone();
-    tokio::spawn(async move {
-        if tokio::signal::ctrl_c().await.is_ok() {
-            cancel.cancel();
-        }
-    });
-    opts.events = Some(Arc::new(move |e| match e {
-        Event::Progress {
-            done,
-            total,
-            rate,
-            connections,
-        } if !quiet => {
-            let pct = total
-                .filter(|t| *t > 0)
-                .map(|t| format!(" {:>3}%", done * 100 / t))
-                .unwrap_or_default();
-            eprint!(
-                "\r{} of {}{pct}  {}/s  {connections} conn   ",
-                human(done as f64),
-                total.map_or("?".into(), |t| human(t as f64)),
-                human(rate)
-            );
-            let _ = std::io::stderr().flush();
-        }
-        Event::Log(l) if !quiet => eprintln!("\r{l}"),
-        _ => {}
-    }));
+    let engine = match Engine::start(EngineConfig {
+        base,
+        max_concurrent: 1,
+        ..Default::default()
+    }) {
+        Ok(e) => e,
+        Err(e) => return fail(&e.to_string()),
+    };
+    let mut events = engine.subscribe();
+    let id = match engine.send(Command::Add(add)) {
+        Ok(core_api::Reply::Added { id }) => id,
+        Ok(_) => return fail("unexpected reply"),
+        Err(e) => return fail(&e.to_string()),
+    };
 
-    let result = download(&url, opts).await;
-    if !quiet {
-        eprintln!();
+    let mut ctrl_c = Box::pin(tokio::signal::ctrl_c());
+    let mut asked_to_pause = false;
+    let mut code = ExitCode::FAILURE;
+    loop {
+        tokio::select! {
+            _ = &mut ctrl_c, if !asked_to_pause => {
+                asked_to_pause = true;
+                let _ = engine.send(Command::Pause { id });
+            }
+            ev = events.recv() => {
+                let Some(ev) = ev else { break };
+                match ev.kind {
+                    EventKind::Progress { id: i, done, total, rate, connections } if i == id && !quiet => {
+                        let pct = total.filter(|t| *t > 0).map(|t| format!(" {:>3}%", done * 100 / t)).unwrap_or_default();
+                        eprint!("\r{} of {}{pct}  {}/s  {connections} conn   ", human(done as f64), total.map_or("?".into(), |t| human(t as f64)), human(rate));
+                        let _ = std::io::stderr().flush();
+                    }
+                    EventKind::Log { id: i, message } if i == id && !quiet => eprintln!("\r{message}"),
+                    EventKind::Completed { id: i, path } if i == id => {
+                        if !quiet { eprintln!(); }
+                        println!("{path}");
+                        code = ExitCode::SUCCESS;
+                        break;
+                    }
+                    EventKind::StateChanged { id: i, state: TaskState::Failed, error } if i == id => {
+                        if !quiet { eprintln!(); }
+                        eprintln!("cdm: {}", error.unwrap_or_else(|| "failed".into()));
+                        break;
+                    }
+                    EventKind::StateChanged { id: i, state: TaskState::Paused, .. } if i == id => {
+                        if !quiet { eprintln!(); }
+                        eprintln!("cdm: paused; run the same command to resume");
+                        code = ExitCode::from(130);
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
-    match result {
-        Ok(Outcome::Completed(s)) => {
-            println!("{}", s.path.display());
-            ExitCode::SUCCESS
-        }
-        Ok(Outcome::Paused) => {
-            eprintln!("cdm: paused; run the same command to resume");
-            ExitCode::from(130)
-        }
-        Ok(Outcome::Skipped) => {
-            eprintln!("cdm: file exists, skipped");
-            ExitCode::SUCCESS
-        }
-        Err(e) => {
-            eprintln!("cdm: {e}");
-            ExitCode::FAILURE
-        }
-    }
+    engine.shutdown().await;
+    code
 }
