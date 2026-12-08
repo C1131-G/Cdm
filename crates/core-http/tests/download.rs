@@ -687,8 +687,15 @@ async fn engine_saturates_a_throttled_line() {
     let sum = completed(download(&s.url(), o).await.unwrap());
     assert_identical(&sum.path, size);
     let achieved = size as f64 / sum.elapsed.as_secs_f64();
+    // The 90% acceptance bar applies to optimised builds (CDM_STRICT=1, run by CI in release).
+    // Debug builds on shared runners are too noisy for it, so they only guard against regressions.
+    let floor = if std::env::var("CDM_STRICT").is_ok() {
+        0.9
+    } else {
+        0.7
+    };
     assert!(
-        achieved >= 0.85 * line as f64, // 0.9 in the release benchmark (docs/benchmarks.md); debug builds on shared CI runners are noisier
+        achieved >= floor * line as f64,
         "reached {:.1} MB/s of a {} MB/s line",
         achieved / MB as f64,
         line / MB
