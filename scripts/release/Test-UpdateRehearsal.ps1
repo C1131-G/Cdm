@@ -27,16 +27,16 @@ function Assert-ToolFails([string[]] $Arguments) {
     if ($LASTEXITCODE -eq 0) { throw "release_tools unexpectedly accepted: $($Arguments -join ' ')" }
 }
 
-function Invoke-Msi([string[]] $Arguments) {
+function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300) {
     $log = Join-Path $work "msiexec-$([guid]::NewGuid().ToString('N')).log"
     $argumentsWithLog = $Arguments + @('/l*v', $log)
     $quoted = $argumentsWithLog | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
     Write-Output "Starting MSI operation: $($Arguments -join ' ')"
     $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quoted -PassThru -NoNewWindow
-    if (-not $process.WaitForExit(300000)) {
+    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         $tail = if (Test-Path -LiteralPath $log) { (Get-Content -LiteralPath $log -Tail 40) -join "`n" } else { 'No MSI log was created.' }
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        throw "msiexec timed out after five minutes. Log: $log`n$tail"
+        throw "msiexec timed out after $TimeoutSeconds seconds. Log: $log`n$tail"
     }
     if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode)" }
     Write-Output "MSI operation finished with exit code 0. Log: $log"
@@ -74,7 +74,7 @@ try {
     Write-Output 'Update rehearsal accepted N to N+1 and rejected tampered metadata, artifact, and downgrade.'
 }
 finally {
-    try { Invoke-Msi @('/x', $newMsi, '/qn', '/norestart') } catch { }
-    try { Invoke-Msi @('/x', $oldMsi, '/qn', '/norestart') } catch { }
+    try { Invoke-Msi -Arguments @('/x', $newMsi, '/qn', '/norestart') -TimeoutSeconds 30 } catch { Write-Warning $_ }
+    try { Invoke-Msi -Arguments @('/x', $oldMsi, '/qn', '/norestart') -TimeoutSeconds 30 } catch { Write-Warning $_ }
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 }
