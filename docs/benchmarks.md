@@ -62,10 +62,28 @@ changed.
 - A separate release benchmark run measured the engine at 19.5/20 MB/s, 44.1/50 MB/s, and 9.8/10
   MB/s across the three shaped lines. `aria2c` was not installed for that run; the aria2 rows in the
   table above are the recorded baseline from the earlier comparison.
-- The `release-gate` workflow adds strict throughput thresholds, an aria2 comparison, disk-full
-  recovery, pause/resume, and injected connection-drop checks. Its connection-drop test models an
-  interrupted network; it does not switch a physical adapter. Run the workflow on a runner with at
-  least 60 GB free before treating those checks as release evidence.
-- The first hosted workflow attempt stopped at the disk-space preflight: its Windows runner reported
-  26.1 GB free. The release soak tests listed above were run locally; the full hosted gate remains
-  pending a runner with enough free space.
+- Hosted release gate: [run 48275317374](https://github.com/C1131-G/Cdm/actions/runs/48275317374)
+  passed on commit `8d625b125957dc53507595e51f944bca5d29a51e`, Windows Server 2022 runner image
+  `20261129.381`, with aria2 1.37.0. The gate passed strict shaped-line thresholds, 100 concurrent
+  downloads, the 50 GB integrity soak, disk-full recovery, pause/resume, and injected connection
+  drops. Its connection-drop test models an interrupted network; it does not switch a physical
+  network adapter.
+- Hosted shaped-line benchmark (200 MB per run):
+
+  | line | per-connection cap | strategy | MB/s | % of line | connections |
+  |---|---|---|---:|---:|---:|
+  | 20 MB/s | 2 MB/s | single connection | 2.0 | 10% | 1 |
+  | 20 MB/s | 2 MB/s | engine (8, adaptive) | 17.7 | 88% | 14 |
+  | 20 MB/s | 2 MB/s | aria2 1.37 (-x8) | 15.1 | 75% | 8 |
+  | 20 MB/s | 2 MB/s | aria2 1.37 (-x16) | 17.9 | 90% | 16 |
+  | 50 MB/s | 4 MB/s | single connection | 4.0 | 8% | 1 |
+  | 50 MB/s | 4 MB/s | engine (8, adaptive) | 33.9 | 68% | 13 |
+  | 50 MB/s | 4 MB/s | aria2 1.37 (-x8) | 27.8 | 56% | 8 |
+  | 50 MB/s | 4 MB/s | aria2 1.37 (-x16) | 33.2 | 66% | 16 |
+  | 10 MB/s | 10 MB/s | single connection | 6.4 | 64% | 1 |
+  | 10 MB/s | 10 MB/s | engine (8, adaptive) | 9.7 | 97% | 15 |
+  | 10 MB/s | 10 MB/s | aria2 1.37 (-x8) | 9.8 | 98% | 8 |
+  | 10 MB/s | 10 MB/s | aria2 1.37 (-x16) | 9.8 | 98% | 16 |
+
+- The app does not poll an update endpoint. Automatic updates and production update credentials
+  remain disabled until a later release decision.
