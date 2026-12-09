@@ -28,7 +28,9 @@ try {
     Export-Certificate -Cert $certificate -FilePath $cer | Out-Null
     Export-PfxCertificate -Cert $certificate -FilePath $pfx -Password $password | Out-Null
     Write-Output 'Trusting the ephemeral certificate for this CI job.'
-    Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+    & certutil.exe -addstore -f -user Root $cer | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'certutil failed to trust the ephemeral test certificate.' }
+    Write-Output 'Ephemeral certificate trusted.'
 
     foreach ($path in $resolved) {
         Write-Output "Signing test package: $path"
