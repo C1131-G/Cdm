@@ -674,25 +674,35 @@ async fn engine_saturates_a_throttled_line() {
     let _serial = serial().await;
     // line: 20 MB/s shared, each connection capped at 3 MB/s, so one connection gets 15% and
     // the default 8 connections (24 MB/s) can fill it. Growing past 8 is covered by the tests above.
-    let dir = tempfile::tempdir().unwrap();
     let size = 100 * MB; // long enough that connection ramp-up is amortised, as in any real download
     let line = 20 * MB;
-    let s = TestServer::start(Config::new(size).throttle(3 * MB).shared_throttle(line)).await;
-    let mut o = opts(dir.path());
-    o.connections = 8;
-    o.max_connections = 32;
-    if std::env::var("CDM_TRACE").is_ok() {
-        o.events = Some(Arc::new(|e| match e {
-            Event::Log(l) => eprintln!("{l}"),
-            Event::Progress {
-                rate, connections, ..
-            } => eprintln!("rate {:.1} conns {connections}", rate / 1048576.0),
-            _ => {}
-        }));
+    const TRIALS: u64 = 3;
+    let mut elapsed = Duration::ZERO;
+    for _ in 0..TRIALS {
+        let dir = tempfile::tempdir().unwrap();
+        let s = TestServer::start(Config::new(size).throttle(3 * MB).shared_throttle(line)).await;
+        let mut o = opts(dir.path());
+        o.connections = 8;
+        o.max_connections = 32;
+        if std::env::var("CDM_TRACE").is_ok() {
+            o.events = Some(Arc::new(|e| match e {
+                Event::Log(l) => eprintln!("{l}"),
+                Event::Progress {
+                    rate, connections, ..
+                } => eprintln!("rate {:.1} conns {connections}", rate / 1048576.0),
+                _ => {}
+            }));
+        }
+        let sum = completed(download(&s.url(), o).await.unwrap());
+        assert_identical(&sum.path, size);
+        elapsed += sum.elapsed;
     }
-    let sum = completed(download(&s.url(), o).await.unwrap());
-    assert_identical(&sum.path, size);
-    let achieved = size as f64 / sum.elapsed.as_secs_f64();
+    let achieved = (size * TRIALS) as f64 / elapsed.as_secs_f64();
+    eprintln!(
+        "average achieved {:.2} MB/s across {TRIALS} trials in {:.2}s",
+        achieved / MB as f64,
+        elapsed.as_secs_f64()
+    );
     // The 90% acceptance bar applies to optimised builds (CDM_STRICT=1, run by CI in release).
     // Debug builds on shared runners are too noisy for it, so they only guard against regressions.
     let floor = if std::env::var("CDM_STRICT").is_ok() {
