@@ -28,7 +28,7 @@ function Ensure-MsiService {
     )
 }
 
-function Invoke-Msi([string[]] $MsiArguments, [int] $TimeoutSeconds = 300) {
+function Invoke-Msi([string[]] $MsiArguments, [int] $TimeoutSeconds = 300, [switch] $AllowNotInstalled) {
     Ensure-MsiService
     Write-Output "Starting MSI operation: $($MsiArguments -join ' ')"
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
@@ -43,6 +43,10 @@ function Invoke-Msi([string[]] $MsiArguments, [int] $TimeoutSeconds = 300) {
         $tail = if (Test-Path -LiteralPath $log) { (Get-Content -LiteralPath $log -Tail 40) -join "`n" } else { 'No MSI log was created.' }
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         throw "msiexec timed out after $TimeoutSeconds seconds. Log: $log`n$tail"
+    }
+    if ($process.ExitCode -eq 1605 -and $AllowNotInstalled) {
+        Write-Output 'MSI product was already uninstalled.'
+        return
     }
     if ($process.ExitCode -ne 0) {
         throw "msiexec failed with exit code $($process.ExitCode)"
@@ -83,7 +87,7 @@ try {
     Write-Output 'MSI install and uninstall removed all product files and native host registrations.'
 }
 finally {
-    try { Invoke-Msi -MsiArguments @('/x', $resolvedMsi, '/qn', '/norestart', '/l*v', $log) -TimeoutSeconds 30 } catch { Write-Warning $_ }
+    try { Invoke-Msi -MsiArguments @('/x', $resolvedMsi, '/qn', '/norestart', '/l*v', $log) -TimeoutSeconds 30 -AllowNotInstalled } catch { Write-Warning $_ }
     if (Test-Path -LiteralPath $log) {
         Remove-Item -LiteralPath $log -Force
     }

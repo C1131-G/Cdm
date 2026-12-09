@@ -40,7 +40,7 @@ function Ensure-MsiService {
     )
 }
 
-function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300) {
+function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300, [switch] $AllowNotInstalled) {
     Ensure-MsiService
     $log = Join-Path $work "msiexec-$([guid]::NewGuid().ToString('N')).log"
     $argumentsWithLog = $Arguments + @('/l*v', $log)
@@ -74,6 +74,10 @@ function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300) {
             Select-Object -Last 10 TimeCreated, Id, LevelDisplayName, Message | Format-List | Out-String
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         throw "msiexec timed out after $TimeoutSeconds seconds. PID: $($process.Id). Log: $log`n$tail`nWindows Installer service:`n$service`nmsiexec processes:`n$installerProcesses`nRecent MsiInstaller events:`n$installerEvents`nService Control Manager events:`n$serviceEvents"
+    }
+    if ($process.ExitCode -eq 1605 -and $AllowNotInstalled) {
+        Write-Output 'MSI product was already removed by the major upgrade.'
+        return
     }
     if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode)" }
     Write-Output "MSI operation finished with exit code 0. Log: $log"
@@ -112,6 +116,6 @@ try {
 }
 finally {
     try { Invoke-Msi -Arguments @('/x', $newMsi, '/qn', '/norestart') -TimeoutSeconds 30 } catch { Write-Warning $_ }
-    try { Invoke-Msi -Arguments @('/x', $oldMsi, '/qn', '/norestart') -TimeoutSeconds 30 } catch { Write-Warning $_ }
+    try { Invoke-Msi -Arguments @('/x', $oldMsi, '/qn', '/norestart') -TimeoutSeconds 30 -AllowNotInstalled } catch { Write-Warning $_ }
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 }
