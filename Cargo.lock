@@ -282,6 +282,7 @@ dependencies = [
  "core_types",
  "crossbeam-channel",
  "gpui-kit",
+ "host_native",
  "serde",
  "serde_json",
  "tokio",
@@ -3832,6 +3833,13 @@ dependencies = [
 [[package]]
 name = "host_native"
 version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
 
 [[package]]
 name = "html5ever"

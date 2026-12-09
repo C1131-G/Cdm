@@ -34,6 +34,7 @@
   "private_warning": "This link targets a local or private network address. Continue only if you trust it.",
   "duplicate_warning": "This URL is already in the download list.",
   "extension_confirmation": "Confirm each download requested by a browser extension.",
+  "extension_request_source": "Browser request from:",
   "confirm_and_start": "Confirm and start",
   "detail_segments": "Segments",
   "detail_speed": "Speed",

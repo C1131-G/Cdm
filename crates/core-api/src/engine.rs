@@ -88,6 +88,7 @@ struct Secrets {
     url: String,
     headers: Vec<(String, String)>,
     cookie: Option<String>,
+    referer: Option<String>,
 }
 
 struct State {
@@ -273,6 +274,9 @@ impl Inner {
         );
         if let Some(c) = &secrets.cookie {
             o.net.cookie = Some(Secret::new(c.clone()));
+        }
+        if secrets.referer.is_some() {
+            o.net.referer.clone_from(&secrets.referer);
         }
         let limiter = Limiter::new(row.limit_bps);
         o.limits = Limits {
@@ -713,6 +717,7 @@ impl Inner {
                 url: a.url,
                 headers: a.headers,
                 cookie: a.cookie,
+                referer: a.referer,
             },
         );
         st.sched.add(id, nt.priority, a.paused);

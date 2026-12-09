@@ -17,6 +17,7 @@ core_store = { path = "../core-store" }
 core_types = { path = "../core-types" }
 core_torrent = { path = "../core-torrent" }
 core_media = { path = "../core-media" }
+host_native = { path = "../host-native" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 crossbeam-channel = "0.5"
 serde = { version = "1", features = ["derive"] }

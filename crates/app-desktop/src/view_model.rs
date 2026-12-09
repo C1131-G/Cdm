@@ -370,6 +370,10 @@ pub struct AddForm {
     pub resume_supported: Option<bool>,
     pub probed_private_target: bool,
     pub origin: AddOrigin,
+    pub extension_headers: Vec<(String, String)>,
+    pub extension_cookie: Option<String>,
+    pub extension_referer: Option<String>,
+    pub extension_source: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -388,6 +392,10 @@ impl AddForm {
             folder,
             connections,
             origin: AddOrigin::BrowserExtension,
+            extension_headers: Vec::new(),
+            extension_cookie: None,
+            extension_referer: None,
+            extension_source: None,
             ..Self::default()
         }
     }

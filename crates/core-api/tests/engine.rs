@@ -645,7 +645,8 @@ async fn secrets_are_used_but_never_stored_or_announced() {
     let s = TestServer::start(
         Config::new(MB)
             .require_header("Cookie", "session=SECRETCOOKIE")
-            .require_header("X-Api-Key", "SECRETHEADER"),
+            .require_header("X-Api-Key", "SECRETHEADER")
+            .require_header("Referer", "https://origin.example/path?token=SECRETREFERER"),
     )
     .await;
     let e = Engine::start(EngineConfig {
@@ -660,6 +661,7 @@ async fn secrets_are_used_but_never_stored_or_announced() {
     );
     a.cookie = Some("session=SECRETCOOKIE".into());
     a.headers = vec![("X-Api-Key".into(), "SECRETHEADER".into())];
+    a.referer = Some("https://origin.example/path?token=SECRETREFERER".into());
     assert!(!format!("{a:?}").contains("SECRET"), "Debug hides secrets");
     e.send(Command::Add(a)).unwrap();
     let events = until(&mut ev, |x| matches!(x.kind, EventKind::Completed { .. })).await;
@@ -673,7 +675,12 @@ async fn secrets_are_used_but_never_stored_or_announced() {
             &std::fs::read(entry.path()).unwrap(),
         ));
     }
-    for secret in ["SECRETCOOKIE", "SECRETHEADER", "SECRETTOKEN"] {
+    for secret in [
+        "SECRETCOOKIE",
+        "SECRETHEADER",
+        "SECRETTOKEN",
+        "SECRETREFERER",
+    ] {
         assert!(
             !dump.contains(secret),
             "{secret} leaked into events or task info"

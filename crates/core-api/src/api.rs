@@ -136,6 +136,9 @@ pub struct AddRequest {
     /// Cookie header (secret).
     #[serde(default)]
     pub cookie: Option<String>,
+    /// Referer header (secret and memory-only).
+    #[serde(default)]
+    pub referer: Option<String>,
 }
 
 impl AddRequest {
@@ -152,6 +155,7 @@ impl AddRequest {
             limit_bps: None,
             headers: Vec::new(),
             cookie: None,
+            referer: None,
         }
     }
 }
@@ -167,6 +171,7 @@ impl std::fmt::Debug for AddRequest {
                 &self.headers.iter().map(|h| &h.0).collect::<Vec<_>>(),
             )
             .field("cookie", &self.cookie.as_ref().map(|_| "***"))
+            .field("referer", &self.referer.as_ref().map(|_| "***"))
             .finish_non_exhaustive()
     }
 }

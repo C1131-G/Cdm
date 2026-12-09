@@ -256,6 +256,8 @@ struct AppView {
     last_private_warning: bool,
     helper_installing: bool,
     helper_install_complete: bool,
+    extension_requests:
+        Option<tokio::sync::mpsc::UnboundedReceiver<host_native::AddDownloadRequest>>,
 }
 
 impl AppView {
@@ -269,6 +271,7 @@ impl AppView {
         settings_store: Store,
         settings: AppSettings,
         first_run: FirstRun,
+        extension_requests: tokio::sync::mpsc::UnboundedReceiver<host_native::AddDownloadRequest>,
     ) -> Self {
         let mut model = DownloadListModel::default();
         if let Ok(Reply::Tasks { tasks }) = engine.send(Command::Query {
@@ -387,6 +390,7 @@ impl AppView {
             last_private_warning: false,
             helper_installing: false,
             helper_install_complete: false,
+            extension_requests: Some(extension_requests),
         }
     }
 
@@ -395,6 +399,59 @@ impl AppView {
             return;
         }
         self.initialized = true;
+        if let Some(mut extension_requests) = self.extension_requests.take() {
+            let weak = cx.entity().downgrade();
+            cx.spawn(async move |_, cx| {
+                while let Some(request) = extension_requests.recv().await {
+                    let Some(entity) = weak.upgrade() else { break };
+                    entity.update(cx, |this, cx| {
+                        let mut form = AddForm::from_extension(
+                            request.url.clone(),
+                            this.settings.download_folder.clone(),
+                            this.settings.connections.to_string(),
+                        );
+                        form.filename = request
+                            .title
+                            .as_deref()
+                            .filter(|title| !title.trim().is_empty())
+                            .map(core_http::sanitize::sanitize_filename)
+                            .unwrap_or_default();
+                        form.extension_headers = request
+                            .headers
+                            .into_iter()
+                            .map(|header| (header.name, header.value))
+                            .collect();
+                        form.extension_cookie = request.cookie;
+                        form.extension_referer = request.referer;
+                        form.extension_source = request.page_url;
+                        this.add_form = form;
+                        this.set_input_value(this.add_url.clone(), request.url, cx);
+                        this.set_input_value(
+                            this.add_filename.clone(),
+                            this.add_form.filename.clone(),
+                            cx,
+                        );
+                        this.set_input_value(
+                            this.add_folder.clone(),
+                            this.add_form.folder.clone(),
+                            cx,
+                        );
+                        this.set_input_value(
+                            this.add_connections.clone(),
+                            this.add_form.connections.clone(),
+                            cx,
+                        );
+                        this.video_info = None;
+                        this.selected_video_format = None;
+                        this.add_error = None;
+                        this.show_add_warning = false;
+                        this.screen = Screen::Add;
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
         let weak = cx.entity().downgrade();
         let tray_available = self._tray_icon.is_some();
         window.on_window_should_close(cx, move |window, cx| {
@@ -580,6 +637,13 @@ impl AppView {
     }
 
     fn switch_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        if screen != Screen::Add && self.add_form.origin == AddOrigin::BrowserExtension {
+            self.add_form.extension_headers.clear();
+            self.add_form.extension_cookie = None;
+            self.add_form.extension_referer = None;
+            self.add_form.extension_source = None;
+            self.add_form.origin = AddOrigin::Manual;
+        }
         self.screen = screen;
         if screen == Screen::Torrents {
             self.refresh_torrents();
@@ -794,6 +858,9 @@ impl AppView {
                     .then(|| self.add_form.filename.clone());
                 request.connections = self.add_form.connections.trim().parse().ok();
                 request.paused = paused;
+                request.headers = self.add_form.extension_headers.clone();
+                request.cookie = self.add_form.extension_cookie.clone();
+                request.referer = self.add_form.extension_referer.clone();
                 if let Err(error) = self.engine.send(Command::Add(request)) {
                     self.add_error = Some(error.to_string());
                 } else {
@@ -802,6 +869,10 @@ impl AppView {
                     self.screen = Screen::Downloads;
                     self.show_add_warning = false;
                     self.add_form.origin = AddOrigin::Manual;
+                    self.add_form.extension_headers.clear();
+                    self.add_form.extension_cookie = None;
+                    self.add_form.extension_referer = None;
+                    self.add_form.extension_source = None;
                 }
             }
         }
@@ -1461,6 +1532,13 @@ impl AppView {
             .p_6()
             .gap_4()
             .child(div().text_xl().child(t("add")))
+            .when_some(self.add_form.extension_source.clone(), |view, source| {
+                view.child(
+                    div()
+                        .text_sm()
+                        .child(format!("{} {source}", t("extension_request_source"))),
+                )
+            })
             .child(form_field(
                 t("url"),
                 h_flex()
@@ -2535,6 +2613,15 @@ fn main() {
     let engine = runtime
         .block_on(async { Engine::start(engine_config) })
         .expect("start download engine");
+    let (extension_sender, extension_receiver) = tokio::sync::mpsc::unbounded_channel();
+    runtime.spawn(async move {
+        if host_native::serve_desktop_pipe(extension_sender)
+            .await
+            .is_err()
+        {
+            eprintln!("browser integration pipe could not start");
+        }
+    });
     let _ = engine.send(Command::SetLimits {
         id: None,
         limit_bps: settings.global_limit_bps,
@@ -2567,9 +2654,11 @@ fn main() {
     let engine_for_ui = engine.clone();
     let torrent_for_ui = torrent_api.clone();
     let settings_for_ui = settings.clone();
+    let extension_receiver = Arc::new(std::sync::Mutex::new(Some(extension_receiver)));
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
+            let extension_receiver = extension_receiver.clone();
             gpui_kit::init(cx);
             cx.set_app_identity("com.cdm.downloads", t("app_name"));
             gpui_kit::component::theme::Theme::sync_system_appearance(None, cx);
@@ -2582,6 +2671,11 @@ fn main() {
                 },
                 cx,
                 move |window, cx| {
+                    let extension_requests = extension_receiver
+                        .lock()
+                        .expect("extension receiver lock")
+                        .take()
+                        .expect("extension receiver used once");
                     cx.new(|cx| {
                         let mut view = AppView::new(
                             window,
@@ -2592,6 +2686,7 @@ fn main() {
                             Store::open(&db_path).expect("settings"),
                             settings_for_ui.clone(),
                             first_run.clone(),
+                            extension_requests,
                         );
                         view.add_form.folder = settings_for_ui.download_folder.clone();
                         view
