@@ -1,0 +1,56 @@
+name: Release gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release-gate:
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Require space for the 50 GB soak
+        shell: pwsh
+        run: |
+          $driveName = ($env:SystemDrive).TrimEnd(':')
+          $free = (Get-PSDrive -Name $driveName).Free
+          if ($free -lt 60GB) { throw "Release soak needs 60 GB free; found $([math]::Round($free / 1GB, 1)) GB." }
+      - name: Install aria2 benchmark baseline
+        run: choco install aria2 --yes --no-progress
+      - name: Record aria2 version
+        shell: pwsh
+        run: |
+          $aria2 = (Get-Command aria2c.exe -ErrorAction Stop).Source
+          (Split-Path -Parent $aria2) | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & $aria2 --version | Select-Object -First 1
+          "Release gate commit: $env:GITHUB_SHA" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "Runner: $env:ImageOS $env:ImageVersion" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Enforce shaped-line release thresholds
+        run: cargo test --release -p core_http --test download engine_
+        env:
+          CDM_STRICT: "1"
+      - name: Run 100-download soak
+        run: cargo test --release -p core_http --test release_soak one_hundred_simultaneous_downloads_complete_and_match_the_server -- --exact --nocapture
+      - name: Run 50 GB soak
+        run: cargo test --release -p core_http --test release_soak fifty_gigabyte_download_completes_with_correct_edges -- --exact --ignored --nocapture
+      - name: Verify disk-full recovery
+        run: cargo test --release -p core_http --test download disk_full_pauses_cleanly_and_resumes_after_space_is_freed -- --exact
+      - name: Verify interrupted-network resume
+        run: cargo test --release -p core_http --test download pause_then_resume_gives_an_identical_file -- --exact
+      - name: Verify recovery from dropped network connections
+        run: cargo test --release -p core_http --test download completes_under_twenty_percent_injected_failures -- --exact
+      - name: Compare with aria2 and print benchmark table
+        shell: pwsh
+        run: |
+          cargo run --release -p core_http --example bench | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

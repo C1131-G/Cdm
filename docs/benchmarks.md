@@ -50,3 +50,16 @@ changed.
 - Loopback has no real latency or loss. Numbers against a real CDN should be added at the M1
   review.
 - aria2 is not installed on CI, so its rows come from the local run only.
+
+## M7 soak results
+
+- 100 simultaneous 2 MiB downloads passed locally in 21.7 seconds in a debug test build; the server
+  observed 100 active requests at once and every output was byte-checked.
+- One 50,000,000,000-byte download passed locally in a release test build with 16 connections. The
+  output size, full SHA-256, and bytes at the start, middle, and end matched. The end-to-end test
+  took 1,866.2 seconds (about 25.6 MB/s including the final local hash pass); this is not a pure
+  network throughput measurement.
+- The `release-gate` workflow adds strict throughput thresholds, an aria2 comparison, disk-full
+  recovery, pause/resume, and injected connection-drop checks. Its connection-drop test models an
+  interrupted network; it does not switch a physical adapter. Run the workflow on a runner with at
+  least 60 GB free before treating those checks as release evidence.
