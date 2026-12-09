@@ -77,6 +77,7 @@ function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300, [switch]
     }
     if ($process.ExitCode -eq 1605 -and $AllowNotInstalled) {
         Write-Output 'MSI product was already removed by the major upgrade.'
+        $global:LASTEXITCODE = 0
         return
     }
     if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode)" }
@@ -119,7 +120,3 @@ finally {
     try { Invoke-Msi -Arguments @('/x', $oldMsi, '/qn', '/norestart') -TimeoutSeconds 30 -AllowNotInstalled } catch { Write-Warning $_ }
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 }
-
-# An accepted MSI exit code such as 1605 leaves LASTEXITCODE non-zero even
-# though all rehearsal assertions and cleanup completed successfully.
-exit 0

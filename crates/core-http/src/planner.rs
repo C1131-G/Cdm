@@ -239,7 +239,7 @@ impl Planner {
     }
 
     /// Reserve buffered bytes for a flush so a concurrent split stays beyond them.
-    pub(crate) fn reserve_flush(
+    pub fn reserve_flush(
         &mut self,
         id: RangeId,
         pos: u64,
@@ -256,8 +256,7 @@ impl Planner {
         seg.info.pos = pos;
         seg.protected_until = pos;
         let end = seg.info.end;
-        let buffered = u64::try_from(buffered).unwrap_or(u64::MAX);
-        let take = (end - pos).min(buffered) as usize;
+        let take = (end - pos).min(buffered as u64) as usize;
         seg.protected_until = pos + take as u64;
         Ok((end, take))
     }
@@ -312,26 +311,5 @@ impl Planner {
             at = r.end;
         }
         assert_eq!(at, self.size, "ranges do not cover the file");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{MIN_SPLIT, Planner};
-
-    #[test]
-    fn split_stays_after_bytes_reserved_for_a_flush() {
-        let mut planner = Planner::new(8 * MIN_SPLIT, 1);
-        let work = planner.next_work().unwrap();
-        let buffered = (2 * MIN_SPLIT) as usize;
-        let flush_end = work.start + buffered as u64;
-
-        let (end, take) = planner.reserve_flush(work.id, work.start, buffered).unwrap();
-        assert_eq!(end, work.end);
-        assert_eq!(take, buffered);
-
-        let split = planner.next_work().unwrap();
-        assert!(split.start >= flush_end);
-        assert!(planner.progress(work.id, flush_end).is_ok());
     }
 }

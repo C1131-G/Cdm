@@ -89,6 +89,42 @@ fn split_accounts_for_bytes_already_downloaded() {
 }
 
 #[test]
+fn split_stays_after_bytes_reserved_for_a_flush() {
+    let mut planner = Planner::new(8 * MIN_SPLIT, 1);
+    let work = planner.next_work().unwrap();
+    let buffered = (2 * MIN_SPLIT) as usize;
+    let flush_end = work.start + buffered as u64;
+
+    let (end, take) = planner
+        .reserve_flush(work.id, work.start, buffered)
+        .unwrap();
+    assert_eq!(end, work.end);
+    assert_eq!(take, buffered);
+
+    let split = planner.next_work().unwrap();
+    assert!(split.start >= flush_end);
+    assert!(planner.progress(work.id, flush_end).is_ok());
+}
+
+#[test]
+fn flush_reservation_checks_bounds_and_caps_to_remaining_range() {
+    let mut planner = Planner::new(MIN_SPLIT, 1);
+    let work = planner.next_work().unwrap();
+    assert_eq!(
+        planner.reserve_flush(work.id, work.end + 1, 1),
+        Err(PlanError::PastEnd)
+    );
+
+    let (end, take) = planner.reserve_flush(work.id, work.end - 1, 4).unwrap();
+    assert_eq!(end, work.end);
+    assert_eq!(take, 1);
+    assert_eq!(
+        planner.reserve_flush(work.id, work.end - 2, 1),
+        Err(PlanError::Backwards)
+    );
+}
+
+#[test]
 fn complete_requires_reaching_the_end() {
     let mut p = Planner::new(MIN_SPLIT, 1);
     let a = p.next_work().unwrap();
