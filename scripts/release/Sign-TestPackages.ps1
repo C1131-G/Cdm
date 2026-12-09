@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $resolved = @($MsiPaths | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
 $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
 $signtool = Get-ChildItem -LiteralPath $kitRoot -Directory |
+    Where-Object { $_.Name -match '^\d+(\.\d+){1,3}$' } |
     Sort-Object { [version]$_.Name } -Descending |
     ForEach-Object {
         $candidate = Join-Path $_.FullName 'x64\signtool.exe'
