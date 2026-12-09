@@ -59,7 +59,13 @@ changed.
   output size, full SHA-256, and bytes at the start, middle, and end matched. The end-to-end test
   took 1,866.2 seconds (about 25.6 MB/s including the final local hash pass); this is not a pure
   network throughput measurement.
+- A separate release benchmark run measured the engine at 19.5/20 MB/s, 44.1/50 MB/s, and 9.8/10
+  MB/s across the three shaped lines. `aria2c` was not installed for that run; the aria2 rows in the
+  table above are the recorded baseline from the earlier comparison.
 - The `release-gate` workflow adds strict throughput thresholds, an aria2 comparison, disk-full
   recovery, pause/resume, and injected connection-drop checks. Its connection-drop test models an
   interrupted network; it does not switch a physical adapter. Run the workflow on a runner with at
   least 60 GB free before treating those checks as release evidence.
+- The first hosted workflow attempt stopped at the disk-space preflight: its Windows runner reported
+  26.1 GB free. The release soak tests listed above were run locally; the full hosted gate remains
+  pending a runner with enough free space.
