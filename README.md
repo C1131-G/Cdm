@@ -27,10 +27,11 @@ CI (`.github/workflows/ci.yml`) runs the same commands on Windows for every push
 | `crates/host-native` | Native messaging host for the browser extension |
 | `crates/testserver` | Deterministic HTTP test server for engine tests ([README](crates/testserver/README.md)) |
 | `design/wireframes.html` | Desktop and Android wireframes (open in a browser) |
+| `docs/` | User guide, FAQ, contributor guide, release process, threat model, privacy notice, spikes, ADRs |
 
 ## Browser integration
 
-The desktop setup flow links here until the native messaging host and browser extension ship in M6. The extension is not available to install yet. See [issue #34](https://github.com/C1131-G/Cdm/issues/34) for its implementation status.
+The Manifest V3 extension hands supported media links to the desktop app through native messaging. Every request opens a review form; the browser page cannot start a download without confirmation. See the [user guide](docs/user-guide.md), [browser setup](docs/browser-integration.md), and [extension build instructions](extension/README.md).
 
 ## Video and media helpers
 
@@ -43,6 +44,13 @@ Release checksum manifests are fetched over HTTPS from the official GitHub relea
 - [yt-dlp releases](https://github.com/yt-dlp/yt-dlp/releases)
 - [Deno releases](https://github.com/denoland/deno/releases)
 - [FFmpeg LGPL builds](https://github.com/BtbN/FFmpeg-Builds/releases)
-| `docs/` | Threat model, torrent network privacy notice, spike, ADRs |
+
+## Help and project policies
+
+- [User guide](docs/user-guide.md)
+- [FAQ](docs/faq.md)
+- [Contributing](docs/contributing.md)
+- [Release and signing process](docs/release-process.md)
+- [Performance benchmarks](docs/benchmarks.md)
 
 Security: see [SECURITY.md](SECURITY.md) and the [torrent network privacy notice](docs/torrent-network-privacy.md). License: MIT, see [docs/adr/0001-license.md](docs/adr/0001-license.md).
