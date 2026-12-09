@@ -27,7 +27,21 @@ function Assert-ToolFails([string[]] $Arguments) {
     if ($LASTEXITCODE -eq 0) { throw "release_tools unexpectedly accepted: $($Arguments -join ' ')" }
 }
 
+function Ensure-MsiService {
+    $service = Get-Service -Name msiserver -ErrorAction Stop
+    if ($service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) { return }
+
+    Write-Output 'Starting the Windows Installer service.'
+    Start-Service -Name msiserver -ErrorAction Stop
+    $service = Get-Service -Name msiserver -ErrorAction Stop
+    $service.WaitForStatus(
+        [System.ServiceProcess.ServiceControllerStatus]::Running,
+        [TimeSpan]::FromSeconds(30)
+    )
+}
+
 function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300) {
+    Ensure-MsiService
     $log = Join-Path $work "msiexec-$([guid]::NewGuid().ToString('N')).log"
     $argumentsWithLog = $Arguments + @('/l*v', $log)
     $quoted = $argumentsWithLog | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
@@ -46,8 +60,14 @@ function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300) {
             StartTime = (Get-Date).AddMinutes(-10)
         } -ErrorAction SilentlyContinue | Select-Object -Last 10 TimeCreated, Id, LevelDisplayName, Message |
             Format-List | Out-String
+        $serviceEvents = Get-WinEvent -FilterHashtable @{
+            LogName = 'System'
+            ProviderName = 'Service Control Manager'
+            StartTime = (Get-Date).AddMinutes(-10)
+        } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'Windows Installer|msiserver' } |
+            Select-Object -Last 10 TimeCreated, Id, LevelDisplayName, Message | Format-List | Out-String
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        throw "msiexec timed out after $TimeoutSeconds seconds. PID: $($process.Id). Log: $log`n$tail`nWindows Installer service:`n$service`nmsiexec processes:`n$installerProcesses`nRecent MsiInstaller events:`n$installerEvents"
+        throw "msiexec timed out after $TimeoutSeconds seconds. PID: $($process.Id). Log: $log`n$tail`nWindows Installer service:`n$service`nmsiexec processes:`n$installerProcesses`nRecent MsiInstaller events:`n$installerEvents`nService Control Manager events:`n$serviceEvents"
     }
     if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode)" }
     Write-Output "MSI operation finished with exit code 0. Log: $log"

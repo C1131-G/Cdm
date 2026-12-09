@@ -15,7 +15,21 @@ $nativeHostKeys = @(
 )
 $log = Join-Path $env:TEMP "cdm-msi-$([guid]::NewGuid().ToString('N')).log"
 
+function Ensure-MsiService {
+    $service = Get-Service -Name msiserver -ErrorAction Stop
+    if ($service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) { return }
+
+    Write-Output 'Starting the Windows Installer service.'
+    Start-Service -Name msiserver -ErrorAction Stop
+    $service = Get-Service -Name msiserver -ErrorAction Stop
+    $service.WaitForStatus(
+        [System.ServiceProcess.ServiceControllerStatus]::Running,
+        [TimeSpan]::FromSeconds(30)
+    )
+}
+
 function Invoke-Msi([string[]] $MsiArguments, [int] $TimeoutSeconds = 300) {
+    Ensure-MsiService
     $quotedArguments = $MsiArguments | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
     Write-Output "Starting MSI operation: $($MsiArguments -join ' ')"
     $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quotedArguments -PassThru -NoNewWindow
