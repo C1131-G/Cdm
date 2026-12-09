@@ -4,10 +4,13 @@ param([Parameter(Mandatory = $true)] [string[]] $MsiPaths)
 $ErrorActionPreference = 'Stop'
 $resolved = @($MsiPaths | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
 $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
-$signtool = Get-ChildItem -LiteralPath $kitRoot -Filter signtool.exe -Recurse -File |
-    Where-Object { $_.Directory.Name -eq 'x64' } |
-    Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
-    Select-Object -First 1 -ExpandProperty FullName
+$signtool = Get-ChildItem -LiteralPath $kitRoot -Directory |
+    Sort-Object { [version]$_.Name } -Descending |
+    ForEach-Object {
+        $candidate = Join-Path $_.FullName 'x64\signtool.exe'
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    } |
+    Select-Object -First 1
 if (-not $signtool) { throw 'Windows SDK signtool.exe is not installed on this runner.' }
 
 $work = Join-Path $env:TEMP "cdm-sign-test-$([guid]::NewGuid().ToString('N'))"
