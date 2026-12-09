@@ -18,19 +18,24 @@ $work = Join-Path $env:TEMP "cdm-sign-test-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $work | Out-Null
 $certificate = $null
 try {
+    Write-Output 'Creating an ephemeral CI signing certificate.'
     $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Cdm CI Test Signing" -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
     $cer = Join-Path $work 'test.cer'
     $pfx = Join-Path $work 'test.pfx'
     $passwordText = [guid]::NewGuid().ToString('N')
     $password = ConvertTo-SecureString -String $passwordText -AsPlainText -Force
+    Write-Output 'Exporting the ephemeral certificate.'
     Export-Certificate -Cert $certificate -FilePath $cer | Out-Null
     Export-PfxCertificate -Cert $certificate -FilePath $pfx -Password $password | Out-Null
+    Write-Output 'Trusting the ephemeral certificate for this CI job.'
     Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 
     foreach ($path in $resolved) {
-        & $signtool sign /fd SHA256 /f $pfx /p $passwordText $path
+        Write-Output "Signing test package: $path"
+        & $signtool sign /v /fd SHA256 /f $pfx /p $passwordText $path
         if ($LASTEXITCODE -ne 0) { throw "signtool failed to sign $path" }
-        & $signtool verify /pa $path
+        Write-Output "Verifying test package signature: $path"
+        & $signtool verify /pa /v $path
         if ($LASTEXITCODE -ne 0) { throw "signtool failed to verify $path" }
     }
     Write-Output "Signed $($resolved.Count) test MSI package(s) with an ephemeral CI-only certificate."
