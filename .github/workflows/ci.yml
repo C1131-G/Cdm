@@ -55,7 +55,7 @@ jobs:
       - run: cargo +nightly fuzz run torrent_metainfo -- -max_total_time=20
 
   release-msi:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master

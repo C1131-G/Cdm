@@ -15,7 +15,7 @@ cargo run --release -p release_tools -- msi `
 .\scripts\release\Test-MsiInstall.ps1 -MsiPath .\target\release\Cdm.msi
 ```
 
-The MSI registers Chrome, Edge, and Firefox native messaging manifests in HKLM and removes those registrations on uninstall. The Windows CI job performs this install/uninstall smoke check. A separate Windows 11 VM acceptance run is still required before a public stable release.
+The MSI registers Chrome, Edge, and Firefox native messaging manifests in HKLM and removes those registrations on uninstall. The Windows Server 2022 CI job performs this install/uninstall smoke check. A separate Windows 11 VM acceptance run is still required before a public stable release.
 
 ## Update manifest
 
