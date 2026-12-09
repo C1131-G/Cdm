@@ -11,7 +11,7 @@ env:
 
 jobs:
   release-gate:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
@@ -22,9 +22,15 @@ jobs:
       - name: Require space for the 50 GB soak
         shell: pwsh
         run: |
-          $driveName = ($env:SystemDrive).TrimEnd(':')
-          $free = (Get-PSDrive -Name $driveName).Free
-          if ($free -lt 60GB) { throw "Release soak needs 60 GB free; found $([math]::Round($free / 1GB, 1)) GB." }
+          $drive = Get-PSDrive -PSProvider FileSystem | Sort-Object Free -Descending | Select-Object -First 1
+          if ($null -eq $drive -or $drive.Free -lt 60GB) {
+            $available = Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name): $([math]::Round($_.Free / 1GB, 1)) GB" }
+            throw "Release soak needs a drive with 60 GB free. Available: $($available -join ', ')."
+          }
+          $soakRoot = Join-Path $drive.Root 'cdm-release-soak'
+          New-Item -ItemType Directory -Path $soakRoot -Force | Out-Null
+          "CDM_SOAK_ROOT=$soakRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "50 GB soak volume: $($drive.Name): ($([math]::Round($drive.Free / 1GB, 1)) GB free)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Install aria2 benchmark baseline
         run: choco install aria2 --yes --no-progress
       - name: Record aria2 version

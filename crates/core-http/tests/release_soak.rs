@@ -17,11 +17,15 @@ use tokio::task::JoinSet;
 const MB: u64 = 1024 * 1024;
 
 fn output_root(name: &str) -> tempfile::TempDir {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("target")
-        .join("release-soak");
+    let parent = std::env::var_os("CDM_SOAK_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("..")
+                .join("target")
+                .join("release-soak")
+        });
     std::fs::create_dir_all(&parent).expect("create soak output parent");
     tempfile::Builder::new()
         .prefix(&format!("{name}-{}-", std::process::id()))
