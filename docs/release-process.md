@@ -19,7 +19,7 @@ The MSI registers Chrome, Edge, and Firefox native messaging manifests in HKLM a
 
 ## Update manifest
 
-The release tool signs a deterministic Ed25519 payload containing the channel, SemVer version, HTTPS package URL, and SHA-256. Verification rejects signature changes, wrong channels, non-increasing versions, stable prereleases, invalid URLs, and package hash mismatches.
+The release tool signs a deterministic Ed25519 payload containing the channel, SemVer version, HTTPS package URL, and SHA-256. Verification rejects signature changes, wrong channels, non-increasing versions, stable prereleases, invalid URLs, and package hash mismatches. The trusted public-key file accepts one Base64 key per line so an app build can trust old and new keys during a planned rotation.
 
 Create an offline key pair on a trusted release workstation:
 
@@ -34,7 +34,7 @@ cargo run --release -p release_tools -- sign-update update.json C:\secure\cdm-up
 cargo run --release -p release_tools -- verify-update update.json C:\secure\cdm-update-public.b64 stable 1.1.0 .\Cdm.msi
 ```
 
-The repository does not contain a production signing key, update endpoint, or Authenticode certificate. CI uses generated test keys only; a successful rehearsal is not a production signature. Production update application and code-signing credentials must be configured before distributing updates.
+The verifier is release tooling today; the desktop app does not poll an update endpoint or apply updates automatically yet. CI rehearses signed metadata verification and MSI N-to-N+1 installation, not a self-updating running app. The repository also has no production signing key, update endpoint, or Authenticode certificate. CI uses generated test keys and an ephemeral test certificate only. Wire the verifier into the desktop app and configure production credentials before distributing updates.
 
 ## Rotation and revocation (threat-model T25)
 

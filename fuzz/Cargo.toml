@@ -19,3 +19,6 @@ doc = false
 bench = false
 
 [workspace]
+
+[patch.crates-io]
+librqbit-bencode = { path = "../vendor/librqbit-bencode" }

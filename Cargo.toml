@@ -6,6 +6,7 @@ exclude = ["vendor/librqbit-utp"]
 [patch.crates-io]
 # Upstream 0.7.0 requires ringbuf 0.4, affected by RUSTSEC-2026-0293.
 librqbit-utp = { path = "vendor/librqbit-utp" }
+librqbit-bencode = { path = "vendor/librqbit-bencode" }
 
 [workspace.package]
 version = "0.0.1"

@@ -105,16 +105,25 @@ pub fn verify_manifest(
     if selected_channel == "stable" && !next.pre.is_empty() {
         return Err("stable channel cannot install a prerelease version".into());
     }
-    let public = STANDARD.decode(std::fs::read_to_string(public_path)?.trim())?;
+    let trusted_keys = std::fs::read_to_string(public_path)?
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| STANDARD.decode(line.trim()))
+        .collect::<Result<Vec<_>, _>>()?;
     let signature = STANDARD.decode(&manifest.signature)?;
-    UnparsedPublicKey::new(&ED25519, public)
-        .verify(&manifest.signed_bytes(), &signature)
-        .map_err(|_| {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "update signature verification failed",
-            )
-        })?;
+    if trusted_keys.is_empty()
+        || !trusted_keys.iter().any(|public| {
+            UnparsedPublicKey::new(&ED25519, public)
+                .verify(&manifest.signed_bytes(), &signature)
+                .is_ok()
+        })
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "update signature verification failed for every trusted key",
+        )
+        .into());
+    }
     Ok(manifest)
 }
 
@@ -229,5 +238,26 @@ mod tests {
         verify_artifact(&manifest, &artifact).unwrap();
         std::fs::write(&artifact, b"modified package").unwrap();
         assert!(verify_artifact(&manifest, &artifact).is_err());
+    }
+
+    #[test]
+    fn accepts_overlapping_trust_keys_during_rotation() {
+        let (dir, _old_key, manifest, _artifact) = fixture();
+        let path = dir.path().join("manifest.json");
+        let public = dir.path().join("public.key");
+        let replacement = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let replacement = Ed25519KeyPair::from_pkcs8(replacement.as_ref()).unwrap();
+        let current = std::fs::read_to_string(&public).unwrap();
+        std::fs::write(
+            &public,
+            format!(
+                "{}\n{}\n",
+                STANDARD.encode(replacement.public_key().as_ref()),
+                current.trim()
+            ),
+        )
+        .unwrap();
+        std::fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(verify_manifest(&path, &public, "stable", "1.0.0").is_ok());
     }
 }
