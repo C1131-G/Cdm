@@ -1,0 +1,40 @@
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)] [string[]] $MsiPaths)
+
+$ErrorActionPreference = 'Stop'
+$resolved = @($MsiPaths | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+$kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+$signtool = Get-ChildItem -LiteralPath $kitRoot -Filter signtool.exe -Recurse -File |
+    Where-Object { $_.Directory.Name -eq 'x64' } |
+    Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $signtool) { throw 'Windows SDK signtool.exe is not installed on this runner.' }
+
+$work = Join-Path $env:TEMP "cdm-sign-test-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $work | Out-Null
+$certificate = $null
+try {
+    $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Cdm CI Test Signing" -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+    $cer = Join-Path $work 'test.cer'
+    $pfx = Join-Path $work 'test.pfx'
+    $passwordText = [guid]::NewGuid().ToString('N')
+    $password = ConvertTo-SecureString -String $passwordText -AsPlainText -Force
+    Export-Certificate -Cert $certificate -FilePath $cer | Out-Null
+    Export-PfxCertificate -Cert $certificate -FilePath $pfx -Password $password | Out-Null
+    Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+
+    foreach ($path in $resolved) {
+        & $signtool sign /fd SHA256 /f $pfx /p $passwordText $path
+        if ($LASTEXITCODE -ne 0) { throw "signtool failed to sign $path" }
+        & $signtool verify /pa $path
+        if ($LASTEXITCODE -ne 0) { throw "signtool failed to verify $path" }
+    }
+    Write-Output "Signed $($resolved.Count) test MSI package(s) with an ephemeral CI-only certificate."
+}
+finally {
+    if ($certificate) {
+        Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($certificate.Thumbprint)" -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+}

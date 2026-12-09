@@ -40,7 +40,7 @@ Scope: the Windows desktop app and browser extension first; Android notes where 
 | T8 | Stream server | Other local processes or web pages read partial files or torrents | Bind `127.0.0.1`, random per-session token, Host header check, no CORS | #23 |
 | T9 | Logs and storage | Cookies and token URLs leak via logs, crash reports or history | Secrets never logged; redaction layer; no telemetry by default | #14, #17 |
 | T10 | Clipboard | Clipboard monitoring reads secrets | Opt-in only | #24, #27 |
-| T11 | Update channel | Malicious or downgraded update | Signed installers, signed update manifest, downgrade refused | #36 |
+| T11 | Update channel | Malicious or downgraded update | Ed25519-signed manifest binds HTTPS URL and SHA-256; channel and increasing SemVer enforced; CI tests tampering and downgrade rejection | #36 |
 | T12 | Installer and host registration | Leftover registry entries or host manifest point to wrong binary | MSI with clean uninstall, per-user registration, path-quoted manifests | #35 |
 | T13 | Torrent peers | IP exposure, malicious metadata, path traversal in torrent file names | Privacy notice, interface binding for VPN, reuse filename sanitation on torrent paths, bencode fuzzing | #22, #20, #15 |
 | T14 | Media parsers | Hostile HLS/DASH manifests or playlists | Parser fuzzing, size and count limits, scheme allow-list for segment URLs | #31 |
@@ -54,7 +54,7 @@ Scope: the Windows desktop app and browser extension first; Android notes where 
 | T22 | Windows paths | Junction/symlink traversal, NTFS alternate streams (`name::$DATA`), trailing dots and spaces, 8.3 names | Canonicalise and verify the final path stays inside the target folder; reject ADS and trailing dot/space | #15 |
 | T23 | Stream server | Token leaks via process list or Referer; DNS rebinding | Token per file, Host header must be `127.0.0.1:port`, short expiry, no Referer sent | #23 |
 | T24 | Extension | Page spoofs or clicks the injected button, reads extension messages | Minimal MV3 permissions, closed shadow DOM, user confirmation for every add, messages not exposed to the page | #34 |
-| T25 | Update channel | Signing key theft | Key kept offline or in CI secret store, rotation plan, revocation in manifest | #36 |
+| T25 | Update channel | Signing key theft | Private key stays offline or in a scoped CI secret; rotate through an app build that trusts both keys during migration; revoke by shipping a trusted app update, since a manifest alone cannot revoke the key | #36 |
 | T26 | Android | Exported components, FileProvider and SAF grants, packaged helpers | Minimal exports, scoped URI grants, helper verification as on desktop | #41, #43, #44 |
 | T27 | Project supply chain | Malicious or vulnerable dependency | `cargo deny` and `cargo audit` in CI, pinned versions, lockfile committed | #1 |
 

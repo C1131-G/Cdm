@@ -53,3 +53,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-fuzz --locked
       - run: cargo fuzz run torrent_metainfo -- -max_total_time=20
+
+  release-msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target x86_64-pc-windows-msvc -p app_desktop -p host_native
+      - run: >-
+          cargo run --release -p release_tools -- msi
+          --app target/x86_64-pc-windows-msvc/release/app_desktop.exe
+          --host target/x86_64-pc-windows-msvc/release/host_native.exe
+          --out target/release/Cdm-0.0.1.msi --version 0.0.1
+      - run: >-
+          cargo run --release -p release_tools -- msi
+          --app target/x86_64-pc-windows-msvc/release/app_desktop.exe
+          --host target/x86_64-pc-windows-msvc/release/host_native.exe
+          --out target/release/Cdm-0.0.2.msi --version 0.0.2
+      - run: .\scripts\release\Sign-TestPackages.ps1 -MsiPaths .\target\release\Cdm-0.0.1.msi,.\target\release\Cdm-0.0.2.msi
+      - run: .\scripts\release\Test-UpdateRehearsal.ps1 -ToolsExe .\target\release\release_tools.exe -OldMsiPath .\target\release\Cdm-0.0.1.msi -NewMsiPath .\target\release\Cdm-0.0.2.msi
+      - run: .\scripts\release\Test-MsiInstall.ps1 -MsiPath .\target\release\Cdm-0.0.2.msi

@@ -1,0 +1,71 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)] [string] $ToolsExe,
+    [Parameter(Mandatory = $true)] [string] $OldMsiPath,
+    [Parameter(Mandatory = $true)] [string] $NewMsiPath
+)
+
+$ErrorActionPreference = 'Stop'
+$tools = (Resolve-Path -LiteralPath $ToolsExe).Path
+$oldMsi = (Resolve-Path -LiteralPath $OldMsiPath).Path
+$newMsi = (Resolve-Path -LiteralPath $NewMsiPath).Path
+$work = Join-Path $env:TEMP "cdm-update-test-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $work | Out-Null
+$privateKey = Join-Path $work 'test-private.pk8'
+$publicKey = Join-Path $work 'test-public.b64'
+$manifest = Join-Path $work 'update.json'
+$tamperedMsi = Join-Path $work 'tampered.msi'
+$url = 'https://updates.example.invalid/Cdm.msi'
+
+function Invoke-Tool([string[]] $Arguments) {
+    & $tools @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "release_tools failed with exit code ${LASTEXITCODE}: $($Arguments -join ' ')" }
+}
+
+function Assert-ToolFails([string[]] $Arguments) {
+    & $tools @Arguments
+    if ($LASTEXITCODE -eq 0) { throw "release_tools unexpectedly accepted: $($Arguments -join ' ')" }
+}
+
+function Invoke-Msi([string[]] $Arguments) {
+    $quoted = $Arguments | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
+    $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quoted -Wait -PassThru -NoNewWindow
+    if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode)" }
+}
+
+try {
+    Invoke-Tool @('keygen', $privateKey, $publicKey)
+    Invoke-Tool @('sign-update', $manifest, $privateKey, '0.0.2', 'stable', $url, $newMsi)
+    Invoke-Tool @('verify-update', $manifest, $publicKey, 'stable', '0.0.1', $newMsi)
+
+    $signed = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    $signed.url = 'https://updates.example.invalid/tampered.msi'
+    $signed | ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding utf8
+    Assert-ToolFails @('verify-update', $manifest, $publicKey, 'stable', '0.0.1')
+
+    Invoke-Tool @('sign-update', $manifest, $privateKey, '0.0.1', 'stable', $url, $oldMsi)
+    Assert-ToolFails @('verify-update', $manifest, $publicKey, 'stable', '0.0.1')
+
+    Invoke-Tool @('sign-update', $manifest, $privateKey, '0.0.2', 'stable', $url, $newMsi)
+    Copy-Item -LiteralPath $newMsi -Destination $tamperedMsi
+    $stream = [System.IO.File]::Open($tamperedMsi, [System.IO.FileMode]::Append)
+    try { $stream.WriteByte(0) } finally { $stream.Dispose() }
+    Assert-ToolFails @('verify-update', $manifest, $publicKey, 'stable', '0.0.1', $tamperedMsi)
+
+    Invoke-Msi @('/i', $oldMsi, '/qn', '/norestart')
+    Invoke-Msi @('/i', $newMsi, '/qn', '/norestart')
+    $installed = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+        Where-Object { $_.DisplayName -eq 'Cdm' }
+    if (-not $installed -or $installed.DisplayVersion -ne '0.0.2') {
+        throw "Major upgrade to 0.0.2 was not recorded in Add/Remove Programs."
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Cdm\app_desktop.exe'))) {
+        throw 'Desktop application file is missing after upgrade.'
+    }
+    Write-Output 'Update rehearsal accepted N to N+1 and rejected tampered metadata, artifact, and downgrade.'
+}
+finally {
+    try { Invoke-Msi @('/x', $newMsi, '/qn', '/norestart') } catch { }
+    try { Invoke-Msi @('/x', $oldMsi, '/qn', '/norestart') } catch { }
+    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+}
