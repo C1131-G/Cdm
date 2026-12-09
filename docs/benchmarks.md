@@ -49,41 +49,34 @@ changed.
 
 - Loopback has no real latency or loss. Numbers against a real CDN should be added at the M1
   review.
-- aria2 is not installed on CI, so its rows come from the local run only.
+- The benchmark example does not install aria2. The manual Windows release gate installs aria2 and
+  records comparison rows in its run summary.
 
 ## M7 soak results
 
-- 100 simultaneous 2 MiB downloads passed locally in 21.7 seconds in a debug test build; the server
-  observed 100 active requests at once and every output was byte-checked.
-- One 50,000,000,000-byte download passed locally in a release test build with 16 connections. The
-  output size, full SHA-256, and bytes at the start, middle, and end matched. The end-to-end test
-  took 1,866.2 seconds (about 25.6 MB/s including the final local hash pass); this is not a pure
-  network throughput measurement.
-- A separate release benchmark run measured the engine at 19.5/20 MB/s, 44.1/50 MB/s, and 9.8/10
-  MB/s across the three shaped lines. `aria2c` was not installed for that run; the aria2 rows in the
-  table above are the recorded baseline from the earlier comparison.
-- Hosted release gate: [run 48275317374](https://github.com/C1131-G/Cdm/actions/runs/48275317374)
-  passed on commit `8d625b125957dc53507595e51f944bca5d29a51e`, Windows Server 2022 runner image
-  `20261129.381`, with aria2 1.37.0. The gate passed strict shaped-line thresholds, 100 concurrent
-  downloads, the 50 GB integrity soak, disk-full recovery, pause/resume, and injected connection
-  drops. Its connection-drop test models an interrupted network; it does not switch a physical
-  network adapter.
+- Hosted release gate: [run 48359716521](https://github.com/C1131-G/Cdm/actions/runs/48359716521)
+  passed on commit `e4c44db281724087ce751c443f78c6a079aea772`, Windows Server 2022 runner image
+  `20261207.389.1`, with aria2 1.37.0. It passed strict shaped-line thresholds, 100 simultaneous
+  2 MiB downloads (peak 100 connections), a 50 GB integrity soak, disk-full recovery,
+  interrupted-network resume, and injected connection-drop recovery. The 50 GB transfer completed
+  in 398 seconds at 119.8 MB/s with 16 connections; the full test, including integrity checks, took
+  509.6 seconds. The network interruption was simulated; no physical network adapter was switched.
 - Hosted shaped-line benchmark (200 MB per run):
 
   | line | per-connection cap | strategy | MB/s | % of line | connections |
   |---|---|---|---:|---:|---:|
   | 20 MB/s | 2 MB/s | single connection | 2.0 | 10% | 1 |
-  | 20 MB/s | 2 MB/s | engine (8, adaptive) | 17.7 | 88% | 14 |
-  | 20 MB/s | 2 MB/s | aria2 1.37 (-x8) | 15.1 | 75% | 8 |
-  | 20 MB/s | 2 MB/s | aria2 1.37 (-x16) | 17.9 | 90% | 16 |
+  | 20 MB/s | 2 MB/s | engine (8, adaptive) | 18.4 | 92% | 15 |
+  | 20 MB/s | 2 MB/s | aria2 1.37 (-x8) | 15.2 | 76% | 8 |
+  | 20 MB/s | 2 MB/s | aria2 1.37 (-x16) | 18.2 | 91% | 16 |
   | 50 MB/s | 4 MB/s | single connection | 4.0 | 8% | 1 |
-  | 50 MB/s | 4 MB/s | engine (8, adaptive) | 33.9 | 68% | 13 |
+  | 50 MB/s | 4 MB/s | engine (8, adaptive) | 33.8 | 68% | 12 |
   | 50 MB/s | 4 MB/s | aria2 1.37 (-x8) | 27.8 | 56% | 8 |
-  | 50 MB/s | 4 MB/s | aria2 1.37 (-x16) | 33.2 | 66% | 16 |
-  | 10 MB/s | 10 MB/s | single connection | 6.4 | 64% | 1 |
-  | 10 MB/s | 10 MB/s | engine (8, adaptive) | 9.7 | 97% | 15 |
-  | 10 MB/s | 10 MB/s | aria2 1.37 (-x8) | 9.8 | 98% | 8 |
-  | 10 MB/s | 10 MB/s | aria2 1.37 (-x16) | 9.8 | 98% | 16 |
+  | 50 MB/s | 4 MB/s | aria2 1.37 (-x16) | 42.3 | 85% | 16 |
+  | 10 MB/s | 10 MB/s | single connection | 6.3 | 63% | 1 |
+  | 10 MB/s | 10 MB/s | engine (8, adaptive) | 9.7 | 97% | 13 |
+  | 10 MB/s | 10 MB/s | aria2 1.37 (-x8) | 9.7 | 97% | 8 |
+  | 10 MB/s | 10 MB/s | aria2 1.37 (-x16) | 9.7 | 97% | 16 |
 
 - The app does not poll an update endpoint. Automatic updates and production update credentials
   remain disabled until a later release decision.
