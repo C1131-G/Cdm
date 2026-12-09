@@ -336,7 +336,9 @@ async fn shared_pace(st: &State, bps: u64, n: u64) {
     let done_at = {
         let mut next = st.shared_next.lock().unwrap();
         let now = tokio::time::Instant::now();
-        let start = next.map_or(now, |t| t.max(now));
+        // Keep the line's absolute schedule. If the runtime wakes late, restarting
+        // from `now` makes scheduler delay look like a slower network forever.
+        let start = next.unwrap_or(now);
         *next = Some(start + dur);
         start + dur
     };
@@ -508,12 +510,14 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
         return Ok(());
     }
 
-    let slowest = [cfg.throttle_bps, cfg.shared_bps]
+    let fastest = [cfg.throttle_bps, cfg.shared_bps]
         .into_iter()
         .flatten()
-        .min();
-    // About 20 ms of data per chunk keeps pacing accurate despite coarse timers.
-    let chunk: u64 = slowest.map_or(64 * 1024, |r| (r / 50).clamp(1024, 256 * 1024));
+        .max();
+    // Aim for about 20 ms of data at the fastest configured rate. Small chunks
+    // make shared pacing sensitive to Windows timer granularity when many
+    // per-connection-limited workers also share a faster aggregate line.
+    let chunk: u64 = fastest.map_or(64 * 1024, |r| (r / 50).clamp(1024, 1024 * 1024));
     let drop_at = cfg
         .drop_at
         .or(flaky_drop_at.map(|f| ((len as f64) * f) as u64));

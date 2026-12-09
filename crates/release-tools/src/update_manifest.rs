@@ -241,6 +241,25 @@ mod tests {
     }
 
     #[test]
+    fn accepts_beta_prereleases_but_stable_rejects_them() {
+        let (dir, key, mut manifest, _artifact) = fixture();
+        let path = dir.path().join("manifest.json");
+        let public = dir.path().join("public.key");
+        manifest.channel = "beta".into();
+        manifest.version = "1.1.0-beta.1".into();
+        manifest.signature = STANDARD.encode(key.sign(&manifest.signed_bytes()).as_ref());
+        std::fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+
+        assert!(verify_manifest(&path, &public, "beta", "1.0.0").is_ok());
+        assert!(verify_manifest(&path, &public, "stable", "1.0.0").is_err());
+
+        manifest.channel = "stable".into();
+        manifest.signature = STANDARD.encode(key.sign(&manifest.signed_bytes()).as_ref());
+        std::fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(verify_manifest(&path, &public, "stable", "1.0.0").is_err());
+    }
+
+    #[test]
     fn accepts_overlapping_trust_keys_during_rotation() {
         let (dir, _old_key, manifest, _artifact) = fixture();
         let path = dir.path().join("manifest.json");
