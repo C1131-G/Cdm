@@ -362,6 +362,13 @@ impl Shared {
             *nb = t;
         }
     }
+    fn lower_connection_cap(&self, working: usize) {
+        let cap = working.max(1);
+        self.cap.fetch_min(cap, Ordering::SeqCst);
+        // Stop idle workers as soon as the server reveals its limit. Waiting
+        // for the next controller tick can launch multiple extra probes.
+        self.target.fetch_min(cap, Ordering::SeqCst);
+    }
 }
 
 struct StreamGuard<'a>(&'a AtomicUsize);
@@ -507,7 +514,7 @@ async fn attempt_range(sh: &Shared, work: Work) -> Attempt {
         Err(net::FetchError::Request(e)) if e.is_connect() => {
             // refused: probably a per-IP connection limit
             let working = sh.streaming.load(Ordering::SeqCst).max(1);
-            sh.cap.fetch_min(working, Ordering::SeqCst);
+            sh.lower_connection_cap(working);
             return Attempt::Retry {
                 hard: false,
                 wait: Duration::from_millis(50),
@@ -545,7 +552,7 @@ async fn attempt_range(sh: &Shared, work: Work) -> Attempt {
         }
         StatusCode::TOO_MANY_REQUESTS => {
             let working = sh.streaming.load(Ordering::SeqCst).max(1);
-            sh.cap.fetch_min(working, Ordering::SeqCst);
+            sh.lower_connection_cap(working);
             return Attempt::Retry {
                 hard: false,
                 wait: retry_after(&resp).unwrap_or(Duration::from_millis(100)),
@@ -864,6 +871,11 @@ async fn controller(sh: Arc<Shared>) {
             }
         }
         sh.target.store(target, Ordering::SeqCst);
+        // A refusal/429 may race the controller's measurement above. Clamp
+        // again after storing so an older measurement cannot reopen workers.
+        let cap = sh.cap.load(Ordering::SeqCst);
+        target = target.min(cap);
+        sh.target.fetch_min(cap, Ordering::SeqCst);
         sh.peak_target.fetch_max(target, Ordering::SeqCst);
         sh.emit(Event::Progress {
             done: sh.base_done + now,
