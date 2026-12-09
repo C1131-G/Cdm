@@ -531,14 +531,12 @@ async fn handle(mut sock: TcpStream, ip: IpAddr, st: Arc<State>) -> std::io::Res
             n = n.min(d - sent);
         }
         let buf: Vec<u8> = (0..n).map(|i| body_byte(start + sent + i)).collect();
+        sock.write_all(&buf).await?;
+        sent += n;
         if let Some(bps) = cfg.shared_bps {
             shared_pace(&st, bps, n).await;
         }
-        sock.write_all(&buf).await?;
-        sent += n;
         if let Some(bps) = cfg.throttle_bps {
-            // Pace against the schedule, not per chunk, so generation time and timer
-            // granularity do not slow the connection below its configured rate.
             tokio::time::sleep_until(began + Duration::from_secs_f64(sent as f64 / bps as f64))
                 .await;
         }
