@@ -32,11 +32,22 @@ function Invoke-Msi([string[]] $Arguments, [int] $TimeoutSeconds = 300) {
     $argumentsWithLog = $Arguments + @('/l*v', $log)
     $quoted = $argumentsWithLog | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
     Write-Output "Starting MSI operation: $($Arguments -join ' ')"
+    Write-Output "MSI log path: $log"
     $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quoted -PassThru -NoNewWindow
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         $tail = if (Test-Path -LiteralPath $log) { (Get-Content -LiteralPath $log -Tail 40) -join "`n" } else { 'No MSI log was created.' }
+        $service = Get-CimInstance Win32_Service -Filter "Name='msiserver'" -ErrorAction SilentlyContinue |
+            Select-Object Name, State, StartMode, ProcessId | Format-List | Out-String
+        $installerProcesses = Get-CimInstance Win32_Process -Filter "Name='msiexec.exe'" -ErrorAction SilentlyContinue |
+            Select-Object ProcessId, ParentProcessId, CommandLine | Format-List | Out-String
+        $installerEvents = Get-WinEvent -FilterHashtable @{
+            LogName = 'Application'
+            ProviderName = 'MsiInstaller'
+            StartTime = (Get-Date).AddMinutes(-10)
+        } -ErrorAction SilentlyContinue | Select-Object -Last 10 TimeCreated, Id, LevelDisplayName, Message |
+            Format-List | Out-String
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        throw "msiexec timed out after $TimeoutSeconds seconds. Log: $log`n$tail"
+        throw "msiexec timed out after $TimeoutSeconds seconds. PID: $($process.Id). Log: $log`n$tail`nWindows Installer service:`n$service`nmsiexec processes:`n$installerProcesses`nRecent MsiInstaller events:`n$installerEvents"
     }
     if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode)" }
     Write-Output "MSI operation finished with exit code 0. Log: $log"
