@@ -369,12 +369,15 @@ fn payload(size: usize, salt: u8) -> Vec<u8> {
 async fn bad_interface_fails_closed_and_version_is_checked() {
     let temp = tempfile::tempdir().unwrap();
     let mut config = TorrentConfig::new(temp.path());
+    // This test validates binding and API version behavior; DHT persistence is
+    // unrelated and can fail independently when parallel test sessions race.
+    config.dht = false;
     config.bind_interface = Some("cdm-no-such-interface".into());
     assert!(TorrentManager::new(config).await.is_err());
 
-    let manager = TorrentManager::new(TorrentConfig::new(temp.path()))
-        .await
-        .unwrap();
+    let mut config = TorrentConfig::new(temp.path());
+    config.dht = false;
+    let manager = TorrentManager::new(config).await.unwrap();
     let api = TorrentApi::new(manager);
     let err = api
         .request(TorrentRequest {

@@ -2,8 +2,22 @@
 name = "core_media"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc", "block-padding"] }
+quick-xml = { version = "0.41", features = ["serialize"] }
+reqwest = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { workspace = true, features = ["fs", "process"] }
+url = "2"
+zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
