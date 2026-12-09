@@ -17,10 +17,17 @@ $log = Join-Path $env:TEMP "cdm-msi-$([guid]::NewGuid().ToString('N')).log"
 
 function Invoke-Msi([string[]] $MsiArguments) {
     $quotedArguments = $MsiArguments | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
-    $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quotedArguments -Wait -PassThru -NoNewWindow
+    Write-Output "Starting MSI operation: $($MsiArguments -join ' ')"
+    $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quotedArguments -PassThru -NoNewWindow
+    if (-not $process.WaitForExit(300000)) {
+        $tail = if (Test-Path -LiteralPath $log) { (Get-Content -LiteralPath $log -Tail 40) -join "`n" } else { 'No MSI log was created.' }
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        throw "msiexec timed out after five minutes. Log: $log`n$tail"
+    }
     if ($process.ExitCode -ne 0) {
         throw "msiexec failed with exit code $($process.ExitCode)"
     }
+    Write-Output "MSI operation finished with exit code 0. Log: $log"
 }
 
 try {

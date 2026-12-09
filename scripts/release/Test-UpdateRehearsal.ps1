@@ -28,9 +28,18 @@ function Assert-ToolFails([string[]] $Arguments) {
 }
 
 function Invoke-Msi([string[]] $Arguments) {
-    $quoted = $Arguments | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
-    $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quoted -Wait -PassThru -NoNewWindow
+    $log = Join-Path $work "msiexec-$([guid]::NewGuid().ToString('N')).log"
+    $argumentsWithLog = $Arguments + @('/l*v', $log)
+    $quoted = $argumentsWithLog | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
+    Write-Output "Starting MSI operation: $($Arguments -join ' ')"
+    $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quoted -PassThru -NoNewWindow
+    if (-not $process.WaitForExit(300000)) {
+        $tail = if (Test-Path -LiteralPath $log) { (Get-Content -LiteralPath $log -Tail 40) -join "`n" } else { 'No MSI log was created.' }
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        throw "msiexec timed out after five minutes. Log: $log`n$tail"
+    }
     if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode)" }
+    Write-Output "MSI operation finished with exit code 0. Log: $log"
 }
 
 try {
