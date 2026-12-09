@@ -457,22 +457,29 @@ async fn write_blocking(
 
 /// Write the buffered bytes that still belong to this range. Returns true when the range is done.
 async fn flush(sh: &Shared, id: RangeId, pos: &mut u64, buf: &mut Vec<u8>) -> Result<bool, Error> {
-    let end = sh
+    let (_, take) = sh
         .planner
         .lock()
         .unwrap()
-        .progress(id, *pos)
+        .reserve_flush(id, *pos, buf.len())
         .map_err(|e| Error::Protocol(format!("planner: {e:?}")))?;
-    let take = (end - *pos).min(buf.len() as u64) as usize;
     let held = buf.len();
     if take > 0 {
         let mut data = std::mem::take(buf);
         data.truncate(take);
         let (data, r) = write_blocking(&sh.sink, *pos, data).await;
         *buf = data;
-        r.map_err(io_to_error)?;
+        if let Err(e) = r {
+            let _ = sh.planner.lock().unwrap().progress(id, *pos);
+            return Err(io_to_error(e));
+        }
         *pos += take as u64;
         sh.done.fetch_add(take as u64, Ordering::SeqCst);
+        sh.planner
+            .lock()
+            .unwrap()
+            .progress(id, *pos)
+            .map_err(|e| Error::Protocol(format!("planner: {e:?}")))?;
     }
     buf.clear();
     sh.sub_buffered(held);

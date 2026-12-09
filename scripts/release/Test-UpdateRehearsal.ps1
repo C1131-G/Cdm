@@ -119,3 +119,7 @@ finally {
     try { Invoke-Msi -Arguments @('/x', $oldMsi, '/qn', '/norestart') -TimeoutSeconds 30 -AllowNotInstalled } catch { Write-Warning $_ }
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 }
+
+# An accepted MSI exit code such as 1605 leaves LASTEXITCODE non-zero even
+# though all rehearsal assertions and cleanup completed successfully.
+exit 0

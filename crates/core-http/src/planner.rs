@@ -70,6 +70,8 @@ pub enum PlanError {
 struct Seg {
     info: RangeInfo,
     failures: u32,
+    /// Bytes beyond `info.pos` that a worker has buffered or is writing.
+    protected_until: u64,
 }
 
 /// Splits a file into ranges and hands them to workers.
@@ -138,6 +140,7 @@ impl Planner {
                 state,
             },
             failures: 0,
+            protected_until: pos,
         });
         self.segs.len() - 1
     }
@@ -199,13 +202,13 @@ impl Planner {
             .iter()
             .enumerate()
             .filter(|(_, s)| s.info.state == RangeState::Active)
-            .map(|(i, s)| (i, s.info.end - s.info.pos))
+            .map(|(i, s)| (i, s.info.end - s.protected_until.max(s.info.pos)))
             .max_by_key(|&(_, rem)| rem)?;
         if remaining < 2 * MIN_SPLIT {
             return None;
         }
         let end = self.segs[i].info.end;
-        let mid = self.segs[i].info.pos + remaining / 2;
+        let mid = self.segs[i].protected_until.max(self.segs[i].info.pos) + remaining / 2;
         self.segs[i].info.end = mid;
         let new = self.push(mid, end, mid, RangeState::Active);
         // keep segments ordered by start: move the new one right after the original
@@ -222,7 +225,8 @@ impl Planner {
     /// current end, which shrinks if another worker took the tail by splitting.
     pub fn progress(&mut self, id: RangeId, pos: u64) -> Result<u64, PlanError> {
         let i = self.active_index(id)?;
-        let info = &mut self.segs[i].info;
+        let seg = &mut self.segs[i];
+        let info = &mut seg.info;
         if pos > info.end {
             return Err(PlanError::PastEnd);
         }
@@ -230,7 +234,32 @@ impl Planner {
             return Err(PlanError::Backwards);
         }
         info.pos = pos;
+        seg.protected_until = pos;
         Ok(info.end)
+    }
+
+    /// Reserve buffered bytes for a flush so a concurrent split stays beyond them.
+    pub(crate) fn reserve_flush(
+        &mut self,
+        id: RangeId,
+        pos: u64,
+        buffered: usize,
+    ) -> Result<(u64, usize), PlanError> {
+        let i = self.active_index(id)?;
+        let seg = &mut self.segs[i];
+        if pos > seg.info.end {
+            return Err(PlanError::PastEnd);
+        }
+        if pos < seg.info.pos {
+            return Err(PlanError::Backwards);
+        }
+        seg.info.pos = pos;
+        seg.protected_until = pos;
+        let end = seg.info.end;
+        let buffered = u64::try_from(buffered).unwrap_or(u64::MAX);
+        let take = (end - pos).min(buffered) as usize;
+        seg.protected_until = pos + take as u64;
+        Ok((end, take))
     }
 
     /// Mark an active range done. It must have reached its end.
@@ -283,5 +312,26 @@ impl Planner {
             at = r.end;
         }
         assert_eq!(at, self.size, "ranges do not cover the file");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MIN_SPLIT, Planner};
+
+    #[test]
+    fn split_stays_after_bytes_reserved_for_a_flush() {
+        let mut planner = Planner::new(8 * MIN_SPLIT, 1);
+        let work = planner.next_work().unwrap();
+        let buffered = (2 * MIN_SPLIT) as usize;
+        let flush_end = work.start + buffered as u64;
+
+        let (end, take) = planner.reserve_flush(work.id, work.start, buffered).unwrap();
+        assert_eq!(end, work.end);
+        assert_eq!(take, buffered);
+
+        let split = planner.next_work().unwrap();
+        assert!(split.start >= flush_end);
+        assert!(planner.progress(work.id, flush_end).is_ok());
     }
 }
