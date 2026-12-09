@@ -521,7 +521,9 @@ fn extract_zip_executable(archive: &[u8], member_name: &str) -> Result<Vec<u8>, 
         let entry = zip.by_index(i).map_err(|_| HelperError::InvalidHelper)?;
         if entry.is_file()
             && entry.enclosed_name().is_some()
-            && entry.name().rsplit('/').next() == Some(member_name)
+            && entry
+                .name()
+                .is_ok_and(|name| name.rsplit('/').next() == Some(member_name))
         {
             if entry
                 .unix_mode()
