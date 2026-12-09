@@ -1,0 +1,19 @@
+{
+  "name": "cdm-browser-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/background.ts src/content.ts src/popup.ts --outdir dist --target browser",
+    "check": "bun run build && tsc --noEmit",
+    "test": "bun test tests/rules.test.ts",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/bun": "1.4.5",
+    "@types/chrome": "0.1.43",
+    "@types/webextension-polyfill": "0.12.6",
+    "typescript": "5.9.3",
+    "webextension-polyfill": "0.12.0"
+  }
+}

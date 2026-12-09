@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Cdm Download Manager",
+  "version": "0.1.0",
+  "description": "Send media from the current page to Cdm for review.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8ZALRlQ+pYk0M0tV+IaUZSW0mTyaizQqiraKX/nPx07rRhGffdf10UnQPiJScDZZJYBn+24NWEwSK9IT4K4d7GRkRcojs8RiwUdN0BvPaIN5lcLJ5+JqcOnUdYxHs71OcWL8IkVHlZW9mUoknGBgLiuKHlXBJaD6y6xQZsDJfmIHydxbL4P1X+92VBwmuJV28gbECqAoJK7CS5TdMeI9KQdj0OTp7llq4WfgyqszBQCKOdf9CRpjdQC0q08nnDps0R1SNAyDYThwxqv/IXbGqRZbHu+nz49dWGzTSuirRD56h+I8gYTwTN8RXIZV+C23MFo/OU0y5BPETU/i3OHgQIDAQAB",
+  "permissions": ["activeTab", "scripting", "nativeMessaging", "contextMenus", "storage", "webRequest"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "dist/background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Find media for Cdm" },
+  "host_permissions": [],
+  "optional_permissions": [],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}
