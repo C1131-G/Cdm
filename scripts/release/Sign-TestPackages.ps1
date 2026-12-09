@@ -32,9 +32,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "signtool failed to sign $path" }
         Write-Output "Verifying test package signature: $path"
         $signature = Get-AuthenticodeSignature -LiteralPath $path
-        $acceptedStatuses = @('Valid', 'NotTrusted')
-        if ($signature.Status.ToString() -notin $acceptedStatuses) {
-            throw "Authenticode verification failed for $path with status $($signature.Status)."
+        $validSignature = $signature.Status -eq [System.Management.Automation.SignatureStatus]::Valid
+        $expectedUntrustedRoot = $signature.Status -eq [System.Management.Automation.SignatureStatus]::UnknownError -and
+            $signature.StatusMessage -match 'certificate chain processed, but terminated in a root certificate which is not trusted'
+        if (-not ($validSignature -or $expectedUntrustedRoot)) {
+            throw "Authenticode verification failed for $path with status $($signature.Status): $($signature.StatusMessage)"
         }
         if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
             throw "Authenticode signer does not match the ephemeral CI certificate for $path."
