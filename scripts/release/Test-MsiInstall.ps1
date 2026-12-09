@@ -30,9 +30,15 @@ function Ensure-MsiService {
 
 function Invoke-Msi([string[]] $MsiArguments, [int] $TimeoutSeconds = 300) {
     Ensure-MsiService
-    $quotedArguments = $MsiArguments | ForEach-Object { '"' + $_.Replace('"', '""') + '"' }
     Write-Output "Starting MSI operation: $($MsiArguments -join ' ')"
-    $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $quotedArguments -PassThru -NoNewWindow
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = "$env:SystemRoot\System32\msiexec.exe"
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    foreach ($argument in $MsiArguments) { [void]$startInfo.ArgumentList.Add($argument) }
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+    if (-not $process.Start()) { throw 'Could not start msiexec.' }
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         $tail = if (Test-Path -LiteralPath $log) { (Get-Content -LiteralPath $log -Tail 40) -join "`n" } else { 'No MSI log was created.' }
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
