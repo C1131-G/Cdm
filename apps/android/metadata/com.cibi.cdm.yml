@@ -1,0 +1,23 @@
+Categories:
+  - Internet
+License: MIT
+AuthorName: Cdm contributors
+SourceCode: https://github.com/C1131-G/Cdm
+IssueTracker: https://github.com/C1131-G/Cdm/issues
+Summary: Native download manager for Android
+Description: |
+  Download HTTP files and BitTorrent content with the Cdm Rust engine.
+  Share links from other apps, restrict downloads to Wi-Fi, choose a folder,
+  and play completed or partial media with picture-in-picture support.
+  This standard flavor does not include video-site extraction.
+RepoType: git
+Repo: https://github.com/C1131-G/Cdm.git
+Builds:
+  - versionName: 0.1.0
+    versionCode: 1
+    commit: feat/android-m8-start
+    gradle:
+      - standardRelease
+    ndk: r27c
+AutoUpdateMode: None
+UpdateCheckMode: None

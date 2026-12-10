@@ -16,15 +16,17 @@
 | Component | License | How used | Effect on our license |
 |---|---|---|---|
 | librqbit | Apache-2.0 | Rust library, linked | Compatible with MIT. Keep its NOTICE and license text in distributions. |
-| ffmpeg | LGPL-2.1+ or GPL-2+ depending on build | Separate executable, downloaded on first use (D14) | Not linked, so no effect. Document the build source and offer its source link. Prefer an LGPL build. |
+| yt-dlp-android | MIT; embeds yt-dlp and Python with their upstream notices | Android-only video flavor, linked | MIT remains the project license. Ship the dependency's bundled third-party notices. The pinned library version updates through Cdm Video app releases. |
+| ffmpeg-kit-full | LGPL-3.0 | Android-only video flavor, linked shared libraries | Keep the LGPL license, third-party notices, and corresponding source/build instructions available in video distributions. Do not use a `-gpl` artifact. |
+| ffmpeg (desktop) | LGPL-2.1+ or GPL-2+ depending on build | Separate executable, downloaded on first use (D14) | Prefer an LGPL build. Document the build source and offer its source link. |
 | yt-dlp | Unlicense | Separate executable, downloaded | None. |
 | Deno | MIT | Separate executable, downloaded | None. |
 | gpui, gpuikit | Apache-2.0 (gpui) / see crate | Linked | Verified by `cargo deny` license allow-list in CI. |
 
-Because helpers run as separate processes that the user downloads, none of their copyleft terms reach the Cdm source.
+The Android video flavor is an explicit exception to the separate-process helper approach: it links the LGPL FFmpegKit Android shared libraries and embeds the MIT yt-dlp Android runtime. The standard flavor contains neither dependency and is the build intended for any distribution channel that does not allow video-site extraction.
 
 ## Consequences
 
 - `LICENSE` stays MIT. `deny.toml` allow-list enforces compatible dependency licenses.
 - The installer ships third-party notices.
-- Triggers to revisit: bundling (not downloading) a GPL ffmpeg build, linking any GPL library, or a contributor or distribution requirement for copyleft.
+- Triggers to revisit: bundling a GPL FFmpeg build, linking any GPL library, or a contributor or distribution requirement for copyleft. The LGPL video-flavor dependency is documented above and does not change the MIT license on Cdm's own source.

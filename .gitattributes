@@ -1,0 +1,4 @@
+# The Gradle wrapper must run on Linux CI.
+apps/android/gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

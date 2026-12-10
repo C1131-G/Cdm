@@ -1,0 +1,25 @@
+CDM ANDROID THIRD-PARTY SOFTWARE NOTICES
+========================================
+
+The standard Cdm Android flavor (applicationId com.cibi.cdm) includes the
+Rust core and its Cargo dependency notices. See the root NOTICE and license
+files in the Cdm source repository.
+
+The Cdm Video flavor (applicationId com.cibi.cdm.video) additionally includes:
+
+1. yt-dlp-android 2.0.2
+   License: MIT. The AAR also bundles yt-dlp (Unlicense), CPython (PSF
+   license), Chaquopy, OpenSSL, SQLite, bzip2, XZ, zlib, certifi, and other
+   components. The upstream license and notice are bundled under
+   assets/opensource/ytdlp/ in this APK.
+   Source: https://github.com/ffmpegkit-maintained/yt-dlp-android
+
+2. ffmpeg-kit-full 8.1.7
+   License: GNU Lesser General Public License version 3.0 (LGPL-3.0).
+   This is the non-GPL artifact. The AAR includes LGPL and component license
+   texts as Android raw resources; the app's Open-source licenses screen
+   displays these texts. Corresponding source and build instructions:
+   https://github.com/ffmpegkit-maintained/ffmpeg/blob/main/docs/CORRESPONDING-SOURCE.md
+
+The video flavor is not intended for Google Play distribution. The standard
+flavor omits these video-site extraction dependencies.
