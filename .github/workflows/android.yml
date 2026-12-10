@@ -59,7 +59,7 @@ jobs:
           tool: cargo-ndk@4.1.2
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"'
       - run: ./gradlew lintStandardDebug lintVideoDebug
-      - run: ./gradlew assembleStandardDebug assembleVideoDebug
+      - run: ./gradlew assembleStandardDebug assembleVideoDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: cdm-android-debug-apks
