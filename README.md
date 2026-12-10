@@ -16,7 +16,7 @@ cargo deny check
 cargo audit
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same commands on Windows for every push and pull request.
+Rust CI (`.github/workflows/ci.yml`) runs the same commands on Windows. Android CI (`.github/workflows/android.yml`) runs Kotlin format checks, Android Lint, and debug builds; see [apps/android/README.md](apps/android/README.md).
 
 ## Layout
 
