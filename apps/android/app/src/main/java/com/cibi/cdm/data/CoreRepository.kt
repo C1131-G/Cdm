@@ -3,6 +3,7 @@ package com.cibi.cdm.data
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.cibi.cdm.BuildConfig
 import com.cibi.cdm.bridge.NativeCore
@@ -80,6 +81,7 @@ class CoreRepository(context: Context) {
                     }
                 }
             } catch (error: Exception) {
+                Log.e("CdmCore", "Could not start the download engine", error)
                 _message.value = error.message ?: "Could not start the download engine."
             }
         }
@@ -605,6 +607,8 @@ class CoreRepository(context: Context) {
 
     fun onBatterySaverChanged(enabled: Boolean) {
         scope.launch {
+            // A failed start already reported its own error; don't overwrite it.
+            if (!_ready.value) return@launch
             runCatching {
                 request(JSONObject().put("type", "set_max_concurrent").put("count", if (enabled) 1 else 3))
             }.onFailure { _message.value = it.message }

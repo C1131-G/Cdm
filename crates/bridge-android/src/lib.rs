@@ -75,8 +75,10 @@ fn start_bridge(data_dir: PathBuf, output_dir: PathBuf) -> Result<(), String> {
     let engine = runtime
         .block_on(async { Engine::start(config) })
         .map_err(|error| error.to_string())?;
+    let mut torrent_config = TorrentConfig::new(output_dir.clone());
+    torrent_config.dht_state_file = Some(data_dir.join("dht.json"));
     let torrent_manager = runtime
-        .block_on(TorrentManager::new(TorrentConfig::new(output_dir.clone())))
+        .block_on(TorrentManager::new(torrent_config))
         .map_err(|error| error.to_string())?;
     let torrents = TorrentApi::new(torrent_manager.clone());
     let streams = runtime

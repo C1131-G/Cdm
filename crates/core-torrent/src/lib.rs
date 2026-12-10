@@ -1,6 +1,7 @@
 //! Torrent engine boundary around librqbit. URLs are validated here and torrent paths are
 //! checked before they are exposed to the rest of the application.
 
+use librqbit::dht::DhtPersistenceConfig;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ListOnlyResponse,
     ListenerMode, ListenerOptions, ManagedTorrent, Session, SessionOptions,
@@ -25,6 +26,9 @@ pub mod nat_pmp;
 pub struct TorrentConfig {
     pub output_dir: PathBuf,
     pub dht: bool,
+    /// Where the DHT routing table is saved. `None` uses the OS cache directory, which
+    /// does not exist on Android.
+    pub dht_state_file: Option<PathBuf>,
     pub tcp: bool,
     pub utp: bool,
     pub upnp: bool,
@@ -43,6 +47,7 @@ impl TorrentConfig {
         Self {
             output_dir: output_dir.into(),
             dht: true,
+            dht_state_file: None,
             tcp: true,
             utp: true,
             upnp: false,
@@ -148,7 +153,13 @@ impl TorrentManager {
             ..ListenerOptions::default()
         };
         let options = SessionOptions {
-            dht: config.dht.then(DhtSessionConfig::default),
+            dht: config.dht.then(|| DhtSessionConfig {
+                persistence: Some(DhtPersistenceConfig {
+                    config_filename: config.dht_state_file.clone(),
+                    ..DhtPersistenceConfig::default()
+                }),
+                ..DhtSessionConfig::default()
+            }),
             bind_device_name: config.bind_interface.clone(),
             listen: Some(listen),
             peer_limit: config.peer_limit,
